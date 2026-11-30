@@ -28,6 +28,8 @@ export const COLORS = {
   badgeDisc: 0x14141c,
   /** 출연자 이름표 바탕. 테두리는 출연자 색이다 */
   nameTagBack: 0x14141c,
+  /** 이탈 경고·퇴장 표시 글자 */
+  limitMark: 0xf87171,
   /** 스튜디오 발밑의 클로즈업 대상 점선 고리 */
   closeupRing: 0xffd23f,
   staffBody: 0x4a7bd0,

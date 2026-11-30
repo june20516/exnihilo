@@ -351,6 +351,31 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).toContain('내성 1 소모 · 누적 피로 +1')
   })
 
+  it('남은 내성이 0인 출연자는 대상 탭에 한계 경고, 판단 카드에 이탈 경고 띠와 빨간 지시 버튼이 보인다', () => {
+    const view: BroadcastView = {
+      ...baseView,
+      actors: baseView.actors.map((actor) => (actor.id === 'rex' ? { ...actor, directivesLeft: 0 } : actor)),
+    }
+    const html = render({
+      view,
+      controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
+      selectedTarget: { kind: 'performer', id: 'rex' },
+    })
+    expect(html).toMatch(/data-testid="target-rex"[^>]*>[^<]*<span[^>]*>⚠ 한계<\/span>/)
+    expect(html).toMatch(/data-testid="target-mo"[^>]*>[^<]*<span[^>]*>내성 \d<\/span>/)
+    expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 지금 어떤 지시를 내려도 렉스가 방송을 박차고 나갑니다/)
+    expect(html).toMatch(/data-testid="directive-[^"]+"[^>]*data-walkout="true"/)
+  })
+
+  it('내성이 남은 출연자의 판단 카드에는 이탈 경고 띠가 없다', () => {
+    const html = render({
+      controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
+      selectedTarget: { kind: 'performer', id: 'rex' },
+    })
+    expect(html).not.toContain('data-testid="walkout-warning"')
+    expect(html).not.toContain('data-walkout="true"')
+  })
+
   it('판단 카드에 대상 탭(출연자 색), 지시 카드마다 번호·이름·예상·칩, 엇나갈 확률이 보인다', () => {
     const html = render({
       controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },

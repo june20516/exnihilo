@@ -115,23 +115,44 @@ describe('overheadLayout', () => {
   const mood: MoodView = { emotion: 'boredom', name: '지루함', stage: 1, stageName: '지루함', value: 60 }
   const badge = { radius: 14, bottomExtent: 30 }
   const habit = { emote: '🥱', startedStep: 10 }
+  const calm = { walkedOut: false, directivesLeft: 2 }
 
   it('버릇 이모트가 있으면 배지 오른쪽 위에, 없으면 숨긴다', () => {
-    expect(overheadLayout({ mood, habit }, badge).emote).toEqual({ text: '🥱', x: 12.6, y: -12.6 })
-    expect(overheadLayout({ mood, habit: null }, badge).emote).toBeNull()
+    expect(overheadLayout({ ...calm, mood, habit }, badge).emote).toEqual({ text: '🥱', x: 12.6, y: -12.6 })
+    expect(overheadLayout({ ...calm, mood, habit: null }, badge).emote).toBeNull()
   })
 
   it('배지가 보이면 배지 아래 끝만큼 올린다', () => {
-    const layout = overheadLayout({ mood, habit: null }, badge)
+    const layout = overheadLayout({ ...calm, mood, habit: null }, badge)
     expect(layout.badgeVisible).toBe(true)
     expect(layout.lift).toBe(4 + 30)
   })
 
   it('마음이 없어 배지가 숨으면 지난 배지 크기를 무시하고 이모트를 머리 바로 위에 둔다', () => {
-    const layout = overheadLayout({ mood: null, habit }, badge)
+    const layout = overheadLayout({ ...calm, mood: null, habit }, badge)
     expect(layout.badgeVisible).toBe(false)
     expect(layout.lift).toBe(4)
     expect(layout.emote).toEqual({ text: '🥱', x: 10, y: -10 })
+  })
+
+  it('내성이 남아 있으면 경고 표시가 없다', () => {
+    expect(overheadLayout({ ...calm, mood, habit: null }, badge).mark).toBeNull()
+  })
+
+  it('남은 내성이 0이면 배지 왼쪽 위에 한계 경고를 둔다', () => {
+    const layout = overheadLayout({ walkedOut: false, directivesLeft: 0, mood, habit }, badge)
+    expect(layout.mark).toEqual({ text: '⚠ 한계', x: -12.6, y: -12.6 })
+    expect(layout.emote).toEqual({ text: '🥱', x: 12.6, y: -12.6 })
+  })
+
+  it('걸어 나가는 중이면 배지와 이모트 대신 퇴장 표시만 머리 바로 위 가운데에 둔다', () => {
+    const layout = overheadLayout({ walkedOut: true, directivesLeft: 0, mood: null, habit }, badge)
+    expect(layout).toEqual({
+      badgeVisible: false,
+      lift: 4,
+      emote: null,
+      mark: { text: '🚪 퇴장!', x: 0, y: 0 },
+    })
   })
 })
 
