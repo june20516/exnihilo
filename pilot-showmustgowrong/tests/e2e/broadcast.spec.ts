@@ -250,6 +250,8 @@ test('광고 효과 2개를 골라 확정하면 남은 광고가 0회가 된다'
   const confirm = panel.getByTestId('ad-confirm')
   await expect(confirm).toBeDisabled()
   await panel.getByTestId('ad-effect-relief').click()
+  // 효과 하나만 골라도 내보낼 수 있다.
+  await expect(confirm).toBeEnabled()
   await panel.getByTestId('ad-effect-reset').click()
   await expect(confirm).toBeEnabled()
   await confirm.click()

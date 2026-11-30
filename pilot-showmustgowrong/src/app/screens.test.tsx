@@ -196,7 +196,7 @@ describe('ResultScreen', () => {
 describe('AdPanel', () => {
   it('시간 제한이 없어 남은 초를 보여 주지 않는다', () => {
     const html = renderToStaticMarkup(<AdPanel benchLeft={1} onConfirm={noop} onCancel={noop} />)
-    expect(html).toContain('광고 효과를 2개 고르세요')
+    expect(html).toContain('광고 효과를 최대 2개 고르세요')
     expect(html).not.toMatch(/\d초/)
   })
 })
