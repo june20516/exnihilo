@@ -57,6 +57,8 @@ const EMOTE_FONT_SIZE = 16
 /** 이모트를 배지 원 오른쪽 위에 붙일 때 원 반지름에 곱하는 비율 */
 const EMOTE_OFFSET_RATIO = 0.9
 const EMOTE_MIN_OFFSET_PX = 10
+const MARK_FONT_SIZE = 12
+const MARK_STROKE_WIDTH = 3
 
 // 발밑 클로즈업 점선 고리
 /** 발밑 클로즈업 고리의 반지름(m). 그림자(캡슐 반지름)보다 조금 넓다 */
@@ -189,22 +191,34 @@ export interface OverheadLayout {
   lift: number
   /** 배지 가운데 기준 이모트 자리. 버릇 이모트가 없으면 null */
   emote: { text: string; x: number; y: number } | null
+  /** 이탈 경고(남은 내성 0) 또는 퇴장 표시. 해당 없으면 null */
+  mark: { text: string; x: number; y: number } | null
 }
 
+/** 다음 지시에 이탈하는 출연자의 머리 위 경고 */
+export const LIMIT_MARK_TEXT = '⚠ 한계'
+/** 이탈해 출구로 걸어가는 출연자의 머리 위 표시 */
+export const WALKOUT_MARK_TEXT = '🚪 퇴장!'
+
 /**
- * 머리 위 배지와 이모트의 자리. 마음이 없어(mood null) 배지가 숨으면 배지 크기를 0으로 보아 이모트가
- * 머리 바로 위에 붙는다. badge는 지금 그린 배지의 반지름과 아래 끝 거리다.
+ * 머리 위 배지, 이모트, 이탈 경고의 자리. 마음이 없어(mood null) 배지가 숨으면 배지 크기를 0으로 보아
+ * 이모트가 머리 바로 위에 붙는다. badge는 지금 그린 배지의 반지름과 아래 끝 거리다.
+ * 남은 내성이 0이면 배지 왼쪽 위(이모트의 반대편)에 한계 경고를, 걸어 나가는 중이면 퇴장 표시만 둔다.
  */
 export function overheadLayout(
-  actor: Pick<ActorView, 'mood' | 'habit'>,
+  actor: Pick<ActorView, 'mood' | 'habit' | 'walkedOut' | 'directivesLeft'>,
   badge: { radius: number; bottomExtent: number },
 ): OverheadLayout {
+  if (actor.walkedOut) {
+    return { badgeVisible: false, lift: BADGE_GAP, emote: null, mark: { text: WALKOUT_MARK_TEXT, x: 0, y: 0 } }
+  }
   const badgeVisible = actor.mood !== null
   const radius = badgeVisible ? badge.radius : 0
   const lift = BADGE_GAP + (badgeVisible ? badge.bottomExtent : 0)
-  if (actor.habit === null) return { badgeVisible, lift, emote: null }
   const offset = Math.max(EMOTE_MIN_OFFSET_PX, radius * EMOTE_OFFSET_RATIO)
-  return { badgeVisible, lift, emote: { text: actor.habit.emote, x: offset, y: -offset } }
+  const emote = actor.habit === null ? null : { text: actor.habit.emote, x: offset, y: -offset }
+  const mark = actor.directivesLeft === 0 ? { text: LIMIT_MARK_TEXT, x: -offset, y: -offset } : null
+  return { badgeVisible, lift, emote, mark }
 }
 
 /** 출연자 한 명의 그림을 놓을 때 렌더러가 넘기는 것 */
@@ -236,6 +250,16 @@ export class ActorFigure {
     text: '',
     style: { fontSize: EMOTE_FONT_SIZE, fontFamily: FONT_FAMILY },
   })
+  private readonly mark = new Text({
+    text: '',
+    style: {
+      fill: COLORS.limitMark,
+      fontSize: MARK_FONT_SIZE,
+      fontWeight: 'bold',
+      fontFamily: FONT_FAMILY,
+      stroke: { color: COLORS.nameTagBack, width: MARK_STROKE_WIDTH },
+    },
+  })
   private readonly color: string
   private drawnNameKey: string | null = null
 
@@ -246,14 +270,15 @@ export class ActorFigure {
     this.nameTag.addChild(this.nameBack, this.nameText)
     this.body.addChild(this.sprite, this.nameTag)
     this.emote.anchor.set(0.5)
-    this.overhead.addChild(this.badge.root, this.emote)
+    this.mark.anchor.set(0.5)
+    this.overhead.addChild(this.badge.root, this.emote, this.mark)
   }
 
   /** view의 출연자를 그린다. 클릭할 수 있는 모양을 돌려주고, 숨었거나 걸어 나가는 중이면 null이다 */
   update(actor: ActorView, context: FigureContext): BillboardHitShape | null {
     const visible = !actor.departed
     this.body.visible = visible
-    this.overhead.visible = visible && !actor.walkedOut
+    this.overhead.visible = visible
     if (!visible) return null
 
     // 그림이 있는지는 렌더러 생성 때 검사한다(assertPerformerArt). 여기서는 throw하지 않고 지난 그림을 둔다.
@@ -292,6 +317,11 @@ export class ActorFigure {
     if (overhead.emote !== null) {
       if (this.emote.text !== overhead.emote.text) this.emote.text = overhead.emote.text
       this.emote.position.set(overhead.emote.x, overhead.emote.y)
+    }
+    this.mark.visible = overhead.mark !== null
+    if (overhead.mark !== null) {
+      if (this.mark.text !== overhead.mark.text) this.mark.text = overhead.mark.text
+      this.mark.position.set(overhead.mark.x, overhead.mark.y)
     }
     this.overhead.position.set(center.x, center.y - extentY - overhead.lift)
 
