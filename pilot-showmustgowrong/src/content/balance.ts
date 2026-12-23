@@ -185,7 +185,8 @@ export const ADS_PER_BROADCAST = 1
 export const AD_BREAK_REAL_SECONDS = tuned('AD_BREAK_REAL_SECONDS')
 export const AD_VIEWER_LOSS = tuned('AD_VIEWER_LOSS')
 export const AD_GAUGE_RELIEF = 25
-export const AD_EFFECT_PICKS = 2
+/** 광고 한 번에 고를 수 있는 효과의 최대 개수. 최소는 1개다. */
+export const AD_EFFECT_MAX_PICKS = 2
 
 // 감정(값은 tuning.ts)
 export const DEFAULT_THRESHOLDS: EmotionThresholds = {

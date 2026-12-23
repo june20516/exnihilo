@@ -1,4 +1,4 @@
-import { AD_EFFECT_PICKS, TOLERANCE_COUNT } from '@/content/balance'
+import { AD_EFFECT_MAX_PICKS, TOLERANCE_COUNT } from '@/content/balance'
 import type { CameraDef, StaffDef } from '@/content/types'
 import type { Cast, CastMember } from './cast'
 import type { Director } from './director'
@@ -100,8 +100,8 @@ export function validateInputs(inputs: readonly BroadcastInput[], deps: InputVal
       }
       case 'ad': {
         const { effects } = input
-        if (effects.length !== AD_EFFECT_PICKS) {
-          throw new Error(`광고 효과는 ${AD_EFFECT_PICKS}개를 골라야 합니다: ${effects.length}개`)
+        if (effects.length < 1 || effects.length > AD_EFFECT_MAX_PICKS) {
+          throw new Error(`광고 효과는 1~${AD_EFFECT_MAX_PICKS}개를 골라야 합니다: ${effects.length}개`)
         }
         if (new Set(effects).size !== effects.length) {
           throw new Error(`같은 광고 효과를 두 번 고를 수 없습니다: ${effects.join(', ')}`)

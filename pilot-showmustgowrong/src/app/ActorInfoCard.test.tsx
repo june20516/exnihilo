@@ -73,6 +73,16 @@ describe('ActorInfoCard', () => {
     expect(within(screen.getByTestId('card-tolerance')).getAllByTestId('tolerance-dot-filled')).toHaveLength(3)
   })
 
+  it('남은 내성이 0이면 내성 칸에 다음 지시에 이탈한다고 쓴다', () => {
+    renderCard({ directivesLeft: 0 })
+    expect(screen.getByTestId('card-tolerance').textContent).toContain('다음 지시에 이탈')
+  })
+
+  it('내성이 남아 있으면 이탈 경고가 없다', () => {
+    renderCard()
+    expect(screen.getByTestId('card-tolerance').textContent).not.toContain('이탈')
+  })
+
   it('대표 감정 이름과 단계 이름이 같으면 한 번만 보인다', () => {
     renderCard({ mood: { emotion: 'boredom', name: '지루함', stage: 1, stageName: '지루함', value: 51 } })
     expect(screen.getByTestId('card-mood').textContent).toBe('지루함')

@@ -250,6 +250,8 @@ test('광고 효과 2개를 골라 확정하면 남은 광고가 0회가 된다'
   const confirm = panel.getByTestId('ad-confirm')
   await expect(confirm).toBeDisabled()
   await panel.getByTestId('ad-effect-relief').click()
+  // 효과 하나만 골라도 내보낼 수 있다.
+  await expect(confirm).toBeEnabled()
   await panel.getByTestId('ad-effect-reset').click()
   await expect(confirm).toBeEnabled()
   await confirm.click()
@@ -699,4 +701,25 @@ test('방송이 끝나면 정산 화면에 뿌리 문장 또는 "큰 사고 없�
   await expect(page.getByTestId('result-stats')).toBeVisible()
   await expect(page.getByTestId('trend-chart')).toBeVisible()
   await expectInViewport(page, 'restart-button')
+})
+
+test('내성을 다 쓴 출연자는 대상 탭과 판단 카드에 이탈 경고가 뜨고, 한 번 더 지시하면 방송을 박차고 나간다', async ({
+  page,
+}) => {
+  await openBroadcast(page)
+  const panel = page.getByTestId('intervention-panel')
+  // 모의 내성은 3이다(lineup.ts, tolerance normal).
+  for (let count = 0; count < 3; count++) {
+    await page.keyboard.press('Space')
+    await panel.getByTestId('target-mo').click()
+    await panel.getByTestId('target-card').getByTestId('directive-flex').click()
+    await expect(panel).toBeHidden()
+  }
+  await page.keyboard.press('Space')
+  await expect(panel.getByTestId('target-mo')).toContainText('⚠ 한계')
+  await panel.getByTestId('target-mo').click()
+  await expect(panel.getByTestId('walkout-warning')).toContainText('모가 방송을 박차고 나갑니다')
+
+  await panel.getByTestId('target-card').getByTestId('directive-approachHost').click()
+  await expect(page.getByTestId('event-log')).toContainText('모가 방송을 박차고 나간다!')
 })

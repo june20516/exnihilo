@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AD_EFFECT_PICKS } from '@/content/balance'
+import { AD_EFFECT_MAX_PICKS } from '@/content/balance'
 import type { AdEffect } from '@/sim/director'
 import { AD_EFFECTS, AD_EFFECT_LABELS } from './labels'
 
@@ -10,10 +10,10 @@ interface AdPanelProps {
   onCancel(): void
 }
 
-/** 광고 효과 3개 중 AD_EFFECT_PICKS개를 고른다. 취소할 수 있고 시간 제한이 없다(개입 중에는 열 수 없다). */
+/** 광고 효과 3개 중 1개에서 AD_EFFECT_MAX_PICKS개까지 고른다. 취소할 수 있고 시간 제한이 없다(개입 중에는 열 수 없다). */
 export function AdPanel({ benchLeft, onConfirm, onCancel }: AdPanelProps) {
   const [picked, setPicked] = useState<AdEffect[]>([])
-  const full = picked.length >= AD_EFFECT_PICKS
+  const full = picked.length >= AD_EFFECT_MAX_PICKS
 
   const toggle = (effect: AdEffect): void => {
     setPicked((current) =>
@@ -26,7 +26,7 @@ export function AdPanel({ benchLeft, onConfirm, onCancel }: AdPanelProps) {
       data-testid="ad-panel"
       className="flex flex-col gap-2 rounded-xl border-2 border-amber-400 bg-slate-950 p-3 shadow-[4px_4px_0_#000]"
     >
-      <header className="font-bold">광고 효과를 {AD_EFFECT_PICKS}개 고르세요</header>
+      <header className="font-bold">광고 효과를 최대 {AD_EFFECT_MAX_PICKS}개 고르세요</header>
       <p className="text-xs text-neutral-300">
         광고 동안 시청률 집계가 멈추고, 복귀할 때 시청자 일부가 떠나며, 진행 중이던 연쇄가 끊깁니다.
       </p>
@@ -65,7 +65,7 @@ export function AdPanel({ benchLeft, onConfirm, onCancel }: AdPanelProps) {
         <button
           type="button"
           data-testid="ad-confirm"
-          disabled={picked.length !== AD_EFFECT_PICKS}
+          disabled={picked.length === 0}
           onClick={() => onConfirm(picked)}
           className="rounded bg-amber-500 px-3 py-1 text-sm font-bold text-neutral-950 disabled:opacity-40"
         >

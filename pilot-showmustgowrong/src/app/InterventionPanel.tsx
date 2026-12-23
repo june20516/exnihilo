@@ -68,7 +68,10 @@ export function InterventionPanel({
                 }`}
               >
                 {option.shortName}
-                {option.toleranceLeft !== null && (
+                {option.toleranceLeft === 0 && (
+                  <span className="ml-1 rounded bg-red-700 px-1 font-bold text-white">⚠ 한계</span>
+                )}
+                {option.toleranceLeft !== null && option.toleranceLeft > 0 && (
                   <span className="ml-1 font-normal opacity-80">내성 {option.toleranceLeft}</span>
                 )}
               </button>

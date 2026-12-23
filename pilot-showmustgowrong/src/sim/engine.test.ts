@@ -772,11 +772,25 @@ describe('광고', () => {
   const laughs = (broadcast: Broadcast) =>
     broadcast.events().filter((event) => event.kind === 'laughter')
 
-  it('효과 개수가 AD_EFFECT_PICKS가 아니면 throw하고 광고를 쓰지 않는다', async () => {
+  it('효과가 0개이거나 AD_EFFECT_MAX_PICKS개보다 많으면 throw하고 광고를 쓰지 않는다', async () => {
     const broadcast = await open(adSetup())
-    expect(() => broadcast.step([{ type: 'ad', effects: ['relief'] }])).toThrow()
+    expect(() => broadcast.step([{ type: 'ad', effects: [] }])).toThrow()
+    expect(() => broadcast.step([{ type: 'ad', effects: ['relief', 'reset', 'setup'] }])).toThrow()
     expect(broadcast.view()).toMatchObject({ phase: 'live', adsLeft: 1, step: 0 })
     expect(() => broadcast.resumeFromAd()).toThrow()
+  })
+
+  it('효과 하나만 골라도 광고를 내보내고 그 효과만 적용한다', async () => {
+    const broadcast = await open(adSetup())
+    broadcast.step([flash])
+    const before = broadcast.view()
+
+    broadcast.step([{ type: 'ad', effects: ['relief'] }])
+    const during = broadcast.view()
+    expect(during.phase).toBe('adBreak')
+    expect(during.adsLeft).toBe(0)
+    expect(during.gauges.sexual).toBe(before.gauges.sexual - AD_GAUGE_RELIEF)
+    expect(during.benchLeft).toBe(before.benchLeft)
   })
 
   it('relief와 setup: 게이지 −25, 출연자 추가, 복귀 때 시청자 −10%, 이후 연쇄 깊이는 1부터', async () => {

@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from 'react'
+import { withSubject } from '@/sim/describe'
 import type { BroadcastInput } from '@/sim/engine'
 import type { TargetOption } from './interventionTargets'
 import { EmotionBar } from './ActorInfoCard'
@@ -25,6 +26,8 @@ function toleranceText(left: number): string {
  * 칸(260px)보다 길면 카드 안에서 스크롤한다.
  */
 export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
+  // 남은 내성이 0이면 어떤 지시든 이탈로 끝난다(spec 5.3). 지시 목록 바로 위와 버튼 테두리로 알린다.
+  const walksOut = option.toleranceLeft === 0
   return (
     <section
       ref={cardRef}
@@ -73,14 +76,23 @@ export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
           {formatPercent(option.misfireChance)}
         </span>
       </div>
+      {walksOut && (
+        <p
+          data-testid="walkout-warning"
+          className="rounded-lg border-2 border-red-400 bg-red-700 px-2 py-1 text-xs font-bold leading-4 text-white"
+        >
+          ⚠ 지금 어떤 지시를 내려도 {withSubject(option.shortName)} 방송을 박차고 나갑니다(이탈 사고).
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         {option.directives.map((directive, index) => (
           <button
             key={directive.id}
             type="button"
             data-testid={`directive-${directive.id}`}
+            data-walkout={walksOut}
             onClick={() => onDirect(directive.input)}
-            className="rounded-lg border-2 border-slate-600 bg-slate-800 px-2 py-1.5 text-left shadow-[0_3px_0_#020617] hover:border-amber-300 active:translate-y-0.5 active:shadow-none"
+            className={`rounded-lg border-2 ${walksOut ? 'border-red-500' : 'border-slate-600'} bg-slate-800 px-2 py-1.5 text-left shadow-[0_3px_0_#020617] hover:border-amber-300 active:translate-y-0.5 active:shadow-none`}
           >
             <div className="text-sm font-bold text-slate-50">
               {index + 1}. “{directive.label}”
