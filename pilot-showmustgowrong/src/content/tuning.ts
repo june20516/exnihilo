@@ -581,6 +581,31 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 5.5,
       description: '공용(4.5)과 프리야(6) 사이로 두어 정적 지루함이 출연자마다 다른 때 차오르게 한다.',
     },
+    // 50 ÷ 실제 25초 = 실제 초당 2 = 극 중 분당 12(토크쇼 배율 10)
+    {
+      key: 'mind.priya.excitement.closeUp.perShowMinute',
+      positive: true,
+      label: '프리야 클로즈업 흥분',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 프리야를 따라가며 송출되는 동안 쌓이는 흥분. 실제 약 25초에 1단계.',
+    },
+    {
+      key: 'mind.okafor.irritation.closeUp.perShowMinute',
+      positive: true,
+      label: '오카포 클로즈업 짜증',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 오카포를 따라가며 송출되는 동안 쌓이는 짜증. 실제 약 25초에 1단계.',
+    },
+    {
+      key: 'mind.mo.excitement.closeUp.perShowMinute',
+      positive: true,
+      label: '모 클로즈업 흥분',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 모를 따라가며 송출되는 동안 쌓이는 흥분. 실제 약 25초에 1단계.',
+    },
     {
       key: 'mind.mo.excitement.studioAudience.perShowMinute',
       positive: true,

@@ -253,6 +253,8 @@ export interface EmotionThresholds {
 export type Situation =
   | { kind: 'offScreen' }
   | { kind: 'onScreen' }
+  /** 송출 중인 추적 카메라가 그 출연자를 따라가며 화면에 잡고 있다 */
+  | { kind: 'closeUp' }
   | { kind: 'silence' }
   | { kind: 'nearTag'; tag: string; present: boolean }
   | { kind: 'showTrait'; trait: string }

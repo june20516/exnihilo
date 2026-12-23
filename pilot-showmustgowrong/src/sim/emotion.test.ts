@@ -33,6 +33,7 @@ const NOISE_SENSITIVITY: SensitivityDef = {
 }
 const IDLE: ActiveSituations = {
   onAir: true,
+  closeUp: false,
   silence: false,
   nearTags: [],
   showTraits: [],
@@ -346,6 +347,7 @@ describe('상황 이유', () => {
 
   it.each([
     ['onScreen', { kind: 'onScreen' }, IDLE, OFF_AIR],
+    ['closeUp', { kind: 'closeUp' }, { ...IDLE, closeUp: true }, IDLE],
     ['silence', { kind: 'silence' }, { ...IDLE, silence: true }, IDLE],
     [
       'showTrait',

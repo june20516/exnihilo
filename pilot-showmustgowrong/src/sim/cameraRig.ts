@@ -113,6 +113,12 @@ export class CameraRig {
     return this.requireCamera(cameraId).target
   }
 
+  /** 지금 실제로 따라가고 있는 출연자. 스태프가 놀랐거나 지시 방향을 보는 동안에는 null */
+  trackedActor(cameraId: string): string | null {
+    const camera = this.requireCamera(cameraId)
+    return this.aimModeOf(camera) === 'tracking' ? camera.target : null
+  }
+
   /** PD의 대상 바꾸기(track). 스태프 지시 방향을 지우고 대상 추적으로 돌아간다(R7). */
   setTarget(cameraId: string, actorId: string | null): void {
     const camera = this.requireCamera(cameraId)

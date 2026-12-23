@@ -116,7 +116,7 @@ function habit(id: string, overrides: Partial<HabitDef> = {}): HabitDef {
 }
 
 function member(id: string, overrides: Partial<LifeMember> = {}): LifeMember {
-  return { id, x: 0, y: 0, z: 0, onAir: true, resting: false, nearTags: [], ...overrides }
+  return { id, x: 0, y: 0, z: 0, onAir: true, closeUp: false, resting: false, nearTags: [], ...overrides }
 }
 
 function perceiver(id: string): Perceiver {

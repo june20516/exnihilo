@@ -46,6 +46,8 @@ export interface StageChange {
 export interface ActiveSituations {
   /** 화면(방송)에 잡히고 있는가. offScreen은 이것의 반대다 */
   onAir: boolean
+  /** 송출 중인 추적 카메라가 따라붙어 있는가 */
+  closeUp: boolean
   silence: boolean
   nearTags: readonly string[]
   showTraits: readonly string[]
@@ -78,6 +80,7 @@ function situationKey(situation: Situation): string {
   switch (situation.kind) {
     case 'offScreen':
     case 'onScreen':
+    case 'closeUp':
     case 'silence':
       return situation.kind
     case 'nearTag':
@@ -96,6 +99,8 @@ function isSituationActive(
       return !active.onAir
     case 'onScreen':
       return active.onAir
+    case 'closeUp':
+      return active.closeUp
     case 'silence':
       return active.silence
     case 'nearTag':

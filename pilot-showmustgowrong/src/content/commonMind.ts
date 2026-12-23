@@ -10,6 +10,9 @@ import { tuned } from './tuning'
 /** 공용 밋밋함 이유 이름표(감정의 silence 상황 = 눈에 띄는 일 없음. 버릇 소리는 방송 정적만 메운다). 출연자가 정적 민감도의 양만 바꿀 때 그대로 쓴다. */
 export const SILENCE_BOREDOM_LABEL = { noun: '밋밋한 진행', clause: '밋밋한 진행에 지친' } as const
 
+/** 클로즈업이 따라붙어 쌓인 이유 이름표. 카메라에 흔들리는 출연자들이 함께 쓴다. */
+export const CLOSE_UP_LABEL = { noun: '카메라', clause: '카메라가 계속 따라붙은' } as const
+
 /** 모든 출연자가 갖는 공용 민감도. 출연자 mind는 이것을 펼친 뒤 withSensitivities로 덮어쓰거나 더한다. */
 export const COMMON_SENSITIVITIES: SensitivityDef[] = [
   { emotion: 'anxiety', on: 'event', kind: 'anger', scope: 'perceived', amount: 8 },

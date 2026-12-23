@@ -20,6 +20,7 @@ import type {
   ReactionDef,
   SensitivityDef,
   ShowDef,
+  StaffDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
 import { actionOnly } from '@/test-support/fixtureEffect'
@@ -865,6 +866,106 @@ describe('지시의 감정 변화', () => {
     run(broadcast, steps, undefined, inputs)
     const replayed = await replay(broadcastSetup, broadcast.inputLog(), steps)
     expect(replayed).toEqual(broadcast.view())
+  })
+})
+
+describe('클로즈업이 쌓는 감정', () => {
+  const FOLLOWED: SensitivityDef = {
+    emotion: 'irritation',
+    on: 'situation',
+    situation: { kind: 'closeUp' },
+    perShowMinute: 12,
+    label: { noun: '카메라', clause: '카메라가 계속 따라붙은' },
+  }
+  const followed = (id: string, name: string, tag: string) =>
+    performer(id, name, {
+      tags: [tag],
+      mind: mind({ sensitivities: [FOLLOWED], habits: [NOSE_PICK], bursts: burstsOf({ small: QUIET_BURST, big: QUIET_BURST }) }),
+    })
+  const PERFORMERS = [followed('rex', '렉스', 'host'), followed('mo', '모', 'guest')]
+  const switchTo = (cameraId: string): BroadcastInput => ({ type: 'switch', cameraId })
+  const track = (actorId: string): BroadcastInput => ({ type: 'track', cameraId: 'close', actorId })
+  const irritation = (broadcast: Broadcast, actorId: string): number => {
+    const found = broadcast
+      .view()
+      .actors.find((actor) => actor.id === actorId)
+      ?.emotions?.find((emotion) => emotion.id === 'irritation')
+    if (found === undefined) throw new Error(`짜증이 없습니다: ${actorId}`)
+    return found.value
+  }
+
+  it('클로즈업으로 따라가며 송출한 출연자만 쌓인다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('close')])
+    run(broadcast, seconds(10))
+    // 극 중 분당 12 = 실제 초당 2(작은 터짐이 나기 전인 1단계 아래에서 잰다)
+    expect(irritation(broadcast, 'mo')).toBeGreaterThan(18)
+    expect(irritation(broadcast, 'mo')).toBeLessThan(21)
+    expect(irritation(broadcast, 'rex')).toBe(0)
+  })
+
+  it('와이드로 비추거나 송출하지 않는 클로즈업이 따라가면 쌓이지 않는다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('wide')])
+    run(broadcast, seconds(10))
+    expect(broadcast.view().actors.find((actor) => actor.id === 'mo')?.onAir).toBe(true)
+    expect(irritation(broadcast, 'mo')).toBe(0)
+  })
+
+  it('다른 출연자로 옮기면 풀리고 새 대상에게 쌓인다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('close')])
+    run(broadcast, seconds(10))
+    const before = irritation(broadcast, 'mo')
+    broadcast.step([track('rex')])
+    run(broadcast, seconds(5))
+    expect(irritation(broadcast, 'mo')).toBeLessThan(before)
+    expect(irritation(broadcast, 'rex')).toBeGreaterThan(8)
+  })
+
+  it('카메라 감독이 놀라 있는 동안에는 화면에 잡혀도 쌓이지 않는다', async () => {
+    // 어느 쪽을 봐도 모두 잡히는 화각이라, 쌓이지 않는 이유는 조준 상태뿐이다
+    const allSeeing: ShowDef = {
+      ...QUIET_SHOW,
+      cameras: QUIET_SHOW.cameras.map((camera) =>
+        camera.id === 'close' ? { ...camera, fovDegrees: 359 } : camera,
+      ),
+    }
+    const cammy: StaffDef = {
+      id: 'cammy',
+      name: '캐미',
+      shortName: '캐미',
+      role: '카메라 감독',
+      tendency: '웃음에 놀란다',
+      cameraId: 'close',
+      reactions: [
+        {
+          trigger: { kind: 'laughter', min: 1, scope: 'perceived' },
+          action: { pose: 'panic', emits: [] },
+        },
+      ],
+      directives: [],
+      recovery: { holdSeconds: 60, returnSeconds: 1 },
+    }
+    const laugh: DirectiveDef = {
+      id: 'laugh',
+      label: '웃어',
+      expect: '웃는다',
+      effect: actionOnly({ pose: 'laugh', emits: [{ kind: 'laughter', intensity: 1, target: 'none' }] }),
+    }
+    const performers = [
+      performer('rex', '렉스', { tags: ['host'], directives: [laugh] }),
+      followed('mo', '모', 'guest'),
+    ]
+    const broadcast = await open(setup({ show: allSeeing, performers, staff: [cammy] }))
+    broadcast.step([track('mo'), switchTo('close'), { type: 'direct', actorId: 'rex', directiveId: 'laugh' }])
+    run(broadcast, seconds(1))
+    expect(broadcast.view().cameraAimModes.close).toBe('startled')
+    const before = irritation(broadcast, 'mo')
+    run(broadcast, seconds(5))
+    expect(broadcast.view().cameraAimModes.close).toBe('startled')
+    expect(broadcast.view().actors.find((actor) => actor.id === 'mo')?.onAir).toBe(true)
+    expect(irritation(broadcast, 'mo')).toBeLessThanOrEqual(before)
   })
 })
 

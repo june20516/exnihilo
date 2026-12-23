@@ -1098,18 +1098,22 @@ export class Broadcast {
     const placed = active.map((member) => ({ member, position: this.cast.position(member) }))
     return placed
       .filter(({ member }) => this.life.has(member.def.id))
-      .map(({ member, position }) => ({
-        id: member.def.id,
-        ...position,
-        onAir: this.isOnAir(position),
-        resting: this.isResting(member),
-        nearTags: placed
-          .filter(
-            (other) =>
-              other.member !== member && floorDistance(other.position, position) <= NEAR_RADIUS,
-          )
-          .flatMap((other) => other.member.def.tags),
-      }))
+      .map(({ member, position }) => {
+        const onAir = this.isOnAir(position)
+        return {
+          id: member.def.id,
+          ...position,
+          onAir,
+          closeUp: onAir && this.rig.trackedActor(this.onAirCameraId) === member.def.id,
+          resting: this.isResting(member),
+          nearTags: placed
+            .filter(
+              (other) =>
+                other.member !== member && floorDistance(other.position, position) <= NEAR_RADIUS,
+            )
+            .flatMap((other) => other.member.def.tags),
+        }
+      })
   }
 
   /** 넘어짐·날아감·walk 이동 중이거나 마지막 행동 뒤 잠깐이면 버릇과 터짐을 미룬다(L5). */

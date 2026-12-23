@@ -29,6 +29,17 @@ const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
 
 const allPerformers = [...LINEUP.performers, ...LINEUP.bench]
 
+const performerById = (id: string): PerformerDef => {
+  const found = allPerformers.find((performer) => performer.id === id)
+  if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
+  return found
+}
+
+const opened: Broadcast[] = []
+afterEach(() => {
+  for (const broadcast of opened.splice(0)) broadcast.dispose()
+})
+
 /** 반응·지시·장비 파손에 쓰인 현상 종류 전부 */
 function usedPhenomena(): string[] {
   const kinds: string[] = []
@@ -264,11 +275,6 @@ describe('토크쇼 콘텐츠', () => {
 })
 
 describe('라인업 감정·버릇·반사 반응 옮기기', () => {
-  const performerById = (id: string): PerformerDef => {
-    const found = allPerformers.find((performer) => performer.id === id)
-    if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
-    return found
-  }
   const mindOf = (id: string) => {
     const { mind } = performerById(id)
     if (mind === undefined) throw new Error(`mind가 없습니다: ${id}`)
@@ -408,17 +414,6 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
 })
 
 describe('토크쇼 장비(Ruling 28)', () => {
-  const opened: Broadcast[] = []
-  afterEach(() => {
-    for (const broadcast of opened.splice(0)) broadcast.dispose()
-  })
-
-  const performerById = (id: string): PerformerDef => {
-    const found = allPerformers.find((performer) => performer.id === id)
-    if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
-    return found
-  }
-
   // 모를 도발해 바디슬램(leap toward cause)을 끌어내는 시험용 출연자
   const HECKLER: PerformerDef = {
     ...performerById('okafor'),
@@ -471,6 +466,47 @@ describe('토크쇼 장비(Ruling 28)', () => {
         sourceId: 'overheatedLight',
         causeId: breakImpact?.id,
       }),
+    )
+  })
+})
+
+describe('카메라에 흔들리는 출연자', () => {
+  it('프리야·모는 흥분, 오카포는 짜증이 쌓이고 렉스와 준은 흔들리지 않는다', () => {
+    const stirred = allPerformers.flatMap(({ id, mind }) =>
+      (mind?.sensitivities ?? []).flatMap((entry) =>
+        entry.on === 'situation' && entry.situation.kind === 'closeUp'
+          ? [{ id, emotion: entry.emotion, rate: entry.perShowMinute, label: entry.label }]
+          : [],
+      ),
+    )
+    const label = { noun: '카메라', clause: '카메라가 계속 따라붙은' }
+    expect(stirred).toHaveLength(3)
+    expect(stirred).toEqual(
+      expect.arrayContaining([
+        { id: 'priya', emotion: 'excitement', rate: 12, label },
+        { id: 'mo', emotion: 'excitement', rate: 12, label },
+        { id: 'okafor', emotion: 'irritation', rate: 12, label },
+      ]),
+    )
+  })
+
+  it('실제 오카포를 25초 클로즈업하면 짜증이 1단계에 든다', async () => {
+    const broadcast = await Broadcast.create({
+      show: TALK_SHOW,
+      performers: [performerById('rex'), performerById('okafor')],
+      bench: [],
+      staff: [],
+      equipment: [],
+      seed: 1,
+    })
+    opened.push(broadcast)
+    broadcast.step([
+      { type: 'track', cameraId: 'close', actorId: 'okafor' },
+      { type: 'switch', cameraId: 'close' },
+    ])
+    for (let i = 0; i < Math.round(25 / STEP_SECONDS); i++) broadcast.step([])
+    expect(broadcast.stageRecords()).toContainEqual(
+      expect.objectContaining({ actorId: 'okafor', emotion: 'irritation', stage: 1 }),
     )
   })
 })

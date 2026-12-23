@@ -1,4 +1,4 @@
-import { COMMON_HABITS, COMMON_SENSITIVITIES, withBurstTexts, withSensitivities } from '../commonMind'
+import { CLOSE_UP_LABEL, COMMON_HABITS, COMMON_SENSITIVITIES, withBurstTexts, withSensitivities } from '../commonMind'
 import { COMMON_EMOTION_DEFS } from '../emotions'
 import type { MindDef } from '../types'
 import { tuned } from '../tuning'
@@ -46,6 +46,13 @@ export const MO_MIND: MindDef = {
       situation: { kind: 'showTrait', trait: 'studioAudience' },
       perShowMinute: tuned('mind.mo.excitement.studioAudience.perShowMinute'),
       label: { noun: '관객의 함성', clause: '관객 앞에서 달아오른' },
+    },
+    {
+      emotion: 'excitement',
+      on: 'situation',
+      situation: { kind: 'closeUp' },
+      perShowMinute: tuned('mind.mo.excitement.closeUp.perShowMinute'),
+      label: CLOSE_UP_LABEL,
     },
   ]),
   bursts: {

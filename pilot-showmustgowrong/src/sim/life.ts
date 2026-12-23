@@ -49,6 +49,8 @@ export interface LifeMember {
   z: number
   /** 화면(방송)에 잡히고 있는가 */
   onAir: boolean
+  /** 송출 중인 추적 카메라가 따라붙어 있는가 */
+  closeUp: boolean
   /** 넘어짐·날아감·이동 중이거나 마지막 행동 뒤 잠깐이라 버릇과 터짐을 미루는가(L5) */
   resting: boolean
   /** NEAR_RADIUS 안 다른 활동 출연자의 태그 */
@@ -374,6 +376,7 @@ export class StudioLife {
     for (const { member, actor } of present) {
       const situations: ActiveSituations = {
         onAir: member.onAir,
+        closeUp: member.closeUp,
         silence: context.silence,
         nearTags: member.nearTags,
         showTraits: this.show.traits,
