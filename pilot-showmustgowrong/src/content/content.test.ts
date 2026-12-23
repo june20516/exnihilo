@@ -11,6 +11,7 @@ import type { PhenomenonEvent } from '@/sim/phenomena'
 import { COMMON_EMOTIONS } from './types'
 import { COMMON_HABITS } from './commonMind'
 import { LINEUP } from './lineup'
+import { ACTION_ONLY } from '@/test-support/fixtureEffect'
 import { TALK_SHOW } from './talkShow'
 import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
 import { validateShow } from './validate'
@@ -76,7 +77,7 @@ describe('토크쇼 콘텐츠', () => {
     expect(validateShow(TALK_SHOW, allPerformers, LINEUP.staff, LINEUP.equipment).filter((e) => e.includes('이모트'))).toEqual([])
   })
 
-  it('지시 expect에 ▲ 또는 ▼가 있으면 오류(감정 변화는 moodShifts 칩으로만 보인다)', () => {
+  it('지시 expect에 ▲ 또는 ▼가 있으면 오류(감정 변화는 칩으로만 보인다)', () => {
     const directives: { id: string; expect: string }[] = [
       ...allPerformers.flatMap((performer) => performer.directives),
       ...LINEUP.staff.flatMap((member) => member.directives),
@@ -88,6 +89,40 @@ describe('토크쇼 콘텐츠', () => {
   it('오카포 진정하세요의 expect는 "자리에서 숨을 고른다"', () => {
     const okafor = allPerformers.find((performer) => performer.id === 'okafor')
     expect(okafor?.directives.find((directive) => directive.id === 'calmDown')?.expect).toBe('자리에서 숨을 고른다')
+  })
+
+  it('지시의 종류와 감정은 spec 2.2 표와 같다', () => {
+    const effects = allPerformers.flatMap((performer) =>
+      performer.directives.map(({ id, effect }) => [
+        performer.id,
+        id,
+        effect.kind,
+        effect.kind === 'goad' ? effect.target.tag : 'self',
+        effect.emotion,
+      ]),
+    )
+    expect(effects.sort()).toEqual(
+      [
+        ['rex', 'pressGuest', 'goad', 'guest', 'irritation'],
+        ['rex', 'stepUp', 'soothe', 'self', 'attention'],
+        ['priya', 'cutHost', 'goad', 'host', 'irritation'],
+        ['priya', 'laughBig', 'release', 'self', 'excitement'],
+        ['okafor', 'approachHost', 'goad', 'host', 'irritation'],
+        ['okafor', 'rebut', 'release', 'self', 'irritation'],
+        ['okafor', 'calmDown', 'soothe', 'self', 'irritation'],
+        ['mo', 'approachHost', 'goad', 'host', 'anxiety'],
+        ['mo', 'flex', 'release', 'self', 'excitement'],
+        ['june', 'stepUp', 'goad', 'panel', 'excitement'],
+        ['june', 'story', 'release', 'self', 'chatter'],
+      ].sort(),
+    )
+  })
+
+  it('부추기는 행동은 강도 1 이하다', () => {
+    const goads = allPerformers.flatMap((p) => p.directives).filter(({ effect }) => effect.kind === 'goad')
+    for (const { id, action } of goads) {
+      for (const emit of action.emits) expect(emit.intensity, id).toBe(1)
+    }
   })
 
   it('모든 출연자와 스태프가 지시를 2개 이상 가진다', () => {
@@ -360,12 +395,12 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
     }
   })
 
-  it('오카포는 진정하세요 지시가 있고 짜증을 40 내린다', () => {
+  it('오카포는 진정하세요 지시로 자기 짜증을 달랜다', () => {
     const calm = performerById('okafor').directives.find((directive) => directive.id === 'calmDown')
     expect(calm).toMatchObject({
       label: '진정하세요',
       expect: '자리에서 숨을 고른다',
-      moodShifts: [{ emotion: 'irritation', amount: -40 }],
+      effect: { kind: 'soothe', emotion: 'irritation' },
     })
     expect(calm?.action.emits).toEqual([])
   })
@@ -402,8 +437,9 @@ describe('토크쇼 장비(Ruling 28)', () => {
           pose: 'angry',
           emits: [{ kind: 'impact', intensity: 1, target: { tag: 'athlete' } }],
         },
+        effect: ACTION_ONLY,
       },
-      { id: 'calm', label: '진정', expect: '없음', action: { pose: 'idle', emits: [] } },
+      { id: 'calm', label: '진정', expect: '없음', action: { pose: 'idle', emits: [] }, effect: ACTION_ONLY },
     ],
   }
 

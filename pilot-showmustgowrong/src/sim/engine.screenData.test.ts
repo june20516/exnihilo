@@ -5,6 +5,7 @@ import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import type { BurstDef, HabitDef, PerformerDef } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
+import { unshakenMind } from '@/test-support/fixtureMind'
 import { Broadcast, emoteWindowSteps, type BroadcastInput, type BroadcastSetup } from './engine'
 
 const STEPS_PER_SECOND = Math.round(1 / STEP_SECONDS)
@@ -171,12 +172,11 @@ describe('버릇 이모트 재정비', () => {
 describe('이어받기 줄의 앞머리', () => {
   it('이어받은 사고 줄은 leadIn이 있고 text가 leadIn으로 시작한다. 다른 줄은 leadIn null', async () => {
     const setup = lineupSetup()
-    // 반응과 mind를 지워 창 안에 지시 사고 말고는 연루가 없게 한다(engine.takeover.test와 같은 셋업)
+    // 반응과 마음의 흔들림을 지워 창 안에 지시 사고 말고는 연루가 없게 한다(engine.takeover.test와 같은 셋업)
     const bare = (performer: PerformerDef): PerformerDef => ({
       ...performer,
       reactions: [],
-      mind: undefined,
-      directives: performer.directives.map((directive) => ({ ...directive, moodShifts: undefined })),
+      mind: performer.mind && unshakenMind(performer.mind),
     })
     const broadcast = await open({
       ...setup,

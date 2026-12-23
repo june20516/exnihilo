@@ -1,26 +1,45 @@
 import {
   ADS_PER_BROADCAST,
+  AWKWARD_GOAD_RATIO,
   FATIGUE_MISFIRE_PER_POINT,
+  GOAD_AMOUNT,
   MISFIRE_CAP,
   MISFIRE_MAX_INTENSITY,
   OVERDO_MULTIPLIER,
+  SOOTHE_AMOUNT,
   STAFF_FATIGUE_MISFIRE_PER_POINT,
   TOLERANCE_COUNT,
 } from '@/content/balance'
 import type {
   ActionDef,
+  DirectiveDef,
+  DirectiveEffect,
   EmitDef,
   Intensity,
-  MoodShift,
   PerformerDef,
   StaffDef,
   StaffDirectiveDef,
 } from '@/content/types'
 import { nextFloat, type RngState } from '@/kit/rng'
 
+/** 엇나간 터뜨리기가 옮기는 터짐 단계 */
+export type BurstSizeShift = -1 | 0 | 1
+
 export type DirectiveOutcome =
-  | { kind: 'executed'; action: ActionDef; misfired: boolean; label: string; moodShifts: MoodShift[] }
+  | {
+      kind: 'executed'
+      action: ActionDef
+      misfired: boolean
+      label: string
+      effect: DirectiveEffect
+      /** 부추기기는 상대의, 달래기는 자기의 감정에 더할 양(부호 포함). 터뜨리기는 0 */
+      amount: number
+      sizeShift: BurstSizeShift
+    }
   | { kind: 'walkout' }
+
+/** 실행된 지시의 결과 */
+export type ExecutedDirective = Extract<DirectiveOutcome, { kind: 'executed' }>
 
 export type AdEffect = 'relief' | 'reset' | 'setup'
 
@@ -66,13 +85,44 @@ function misfireAction(action: ActionDef, misfire: 'overdo' | 'awkward'): Action
   }
 }
 
-/** overdo면 양이 커지고 awkward면 부호가 반대다. 엇나감 판정을 그대로 따르므로 난수를 쓰지 않는다. */
-function misfireMoodShifts(shifts: readonly MoodShift[], misfire: 'overdo' | 'awkward'): MoodShift[] {
-  // awkward는 0 - amount로 뒤집어 amount 0에서 -0이 생기지 않게 한다.
-  return shifts.map((shift) => ({
-    ...shift,
-    amount: misfire === 'overdo' ? shift.amount * OVERDO_MULTIPLIER : 0 - shift.amount,
-  }))
+type Misfire = 'none' | 'overdo' | 'awkward'
+
+/** 부추기기·달래기가 감정을 바꾸는 양(부호 포함). 터뜨리기는 양이 아니라 크기가 바뀐다. */
+function moodAmount(kind: DirectiveEffect['kind'], misfire: Misfire): number {
+  switch (kind) {
+    case 'goad':
+      if (misfire === 'overdo') return GOAD_AMOUNT * OVERDO_MULTIPLIER
+      return misfire === 'awkward' ? GOAD_AMOUNT * AWKWARD_GOAD_RATIO : GOAD_AMOUNT
+    case 'soothe':
+      if (misfire === 'overdo') return -SOOTHE_AMOUNT * OVERDO_MULTIPLIER
+      return misfire === 'awkward' ? SOOTHE_AMOUNT : -SOOTHE_AMOUNT
+    case 'release':
+      return 0
+  }
+}
+
+/** 터뜨리기가 엇나가면 과하게는 한 단계 크게, 어색하게는 한 단계 작게 터진다. */
+function burstSizeShift(kind: DirectiveEffect['kind'], misfire: Misfire): BurstSizeShift {
+  if (kind !== 'release' || misfire === 'none') return 0
+  return misfire === 'overdo' ? 1 : -1
+}
+
+function executedOutcome(directive: DirectiveDef, misfire: Misfire): ExecutedDirective {
+  const { action, label, effect } = directive
+  return {
+    kind: 'executed',
+    action: misfire === 'none' ? action : misfireAction(action, misfire),
+    misfired: misfire !== 'none',
+    label,
+    effect,
+    amount: moodAmount(effect.kind, misfire),
+    sizeShift: burstSizeShift(effect.kind, misfire),
+  }
+}
+
+/** 달래기는 수습하는 지시라 내성을 쓰지 않는다. 누적 피로는 모든 지시가 올린다. */
+export function usesTolerance(directive: DirectiveDef): boolean {
+  return directive.effect.kind !== 'soothe'
 }
 
 /** PD 개입의 상태(내성, 피로, 광고)와 판정. 지시 결과의 실행은 엔진이 맡는다. */
@@ -143,7 +193,7 @@ export class Director {
 
     // 엇나감 확률은 이번 지시를 더하기 전의 누적 피로로 계산한다.
     const fatigueBefore = this.currentFatigue
-    const used = (this.used.get(performerId) ?? 0) + 1
+    const used = (this.used.get(performerId) ?? 0) + (usesTolerance(directive) ? 1 : 0)
     this.used.set(performerId, used)
     this.currentFatigue += 1
 
@@ -151,19 +201,11 @@ export class Director {
       this.walkedOut.add(performerId)
       return [{ kind: 'walkout' }, rng]
     }
-    const moodShifts = (directive.moodShifts ?? []).map((shift) => ({ ...shift }))
-    if (performer.misfire === 'never') {
-      return [{ kind: 'executed', action: directive.action, misfired: false, label: directive.label, moodShifts }, rng]
-    }
+    if (performer.misfire === 'never') return [executedOutcome(directive, 'none'), rng]
 
     const chance = misfireChance(fatigueBefore, FATIGUE_MISFIRE_PER_POINT)
     const [misfired, next] = rollMisfire(chance, rng)
-    if (!misfired) {
-      return [{ kind: 'executed', action: directive.action, misfired: false, label: directive.label, moodShifts }, next]
-    }
-    const action = misfireAction(directive.action, performer.misfire)
-    const shifts = misfireMoodShifts(moodShifts, performer.misfire)
-    return [{ kind: 'executed', action, misfired: true, label: directive.label, moodShifts: shifts }, next]
+    return [executedOutcome(directive, misfired ? performer.misfire : 'none'), next]
   }
 
   directStaff(

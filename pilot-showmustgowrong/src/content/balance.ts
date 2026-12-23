@@ -174,6 +174,12 @@ export const MISFIRE_CAP = tuned('MISFIRE_CAP')
 /** 엇나감으로 올라갈 수 있는 emit 강도 상한 */
 export const MISFIRE_MAX_INTENSITY = 3
 export const OVERDO_MULTIPLIER = tuned('OVERDO_MULTIPLIER')
+/** 어색하게 엇나간 부추기기가 올리는 양의 비율 */
+export const AWKWARD_GOAD_RATIO = 0.5
+/** 부추기기가 상대의 감정을 올리는 양 */
+export const GOAD_AMOUNT = tuned('GOAD_AMOUNT')
+/** 달래기가 자기 감정을 내리는 양 */
+export const SOOTHE_AMOUNT = tuned('SOOTHE_AMOUNT')
 export const INTERVENTION_SPEED = tuned('INTERVENTION_SPEED')
 export const INTERVENTION_REAL_SECONDS = tuned('INTERVENTION_REAL_SECONDS')
 export const AUTO_SLOWMO_REAL_SECONDS = tuned('AUTO_SLOWMO_REAL_SECONDS')

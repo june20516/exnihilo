@@ -29,6 +29,7 @@ import type {
   StaffDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
+import { ACTION_ONLY } from '@/test-support/fixtureEffect'
 import { STANDING_Y } from './cast'
 import { Broadcast, replay, type BroadcastInput, type BroadcastSetup } from './engine'
 import type { PhenomenonEvent } from './phenomena'
@@ -126,7 +127,13 @@ const SHOW: ShowDef = {
   autoCut: { rotation: ['wide', 'close', 'wide', 'audienceCam'], incidentCamera: 'close', fallbackCamera: 'wide' },
 }
 
-const directive = (id: string, action: ActionDef): DirectiveDef => ({ id, label: id, expect: id, action })
+const directive = (id: string, action: ActionDef): DirectiveDef => ({
+  id,
+  label: id,
+  expect: id,
+  action,
+  effect: ACTION_ONLY,
+})
 
 const CALM = directive('calm', { pose: 'idle', emits: [] })
 const SHOUT = directive('shout', {
@@ -1106,7 +1113,7 @@ describe('장비 파손 연쇄', () => {
         ],
       },
       performers: [
-        performer({ id: 'jumper', directives: [JUMP] }),
+        performer({ id: 'jumper', tags: ['host'], directives: [JUMP] }),
         // 어둠 원(중심 (8, 4), 반경 2) 안과 밖
         performer({ id: 'inside', reactions: [darknessPanic] }),
         performer({ id: 'outside', reactions: [darknessPanic] }),

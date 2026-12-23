@@ -462,6 +462,20 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 1.5,
       description: '과잉 엇나감이 이동 속도와 지시의 감정 변화 양에 곱하는 배율.',
     },
+    {
+      key: 'GOAD_AMOUNT',
+      label: '부추기는 양',
+      unit: '포인트',
+      defaultValue: 15,
+      description: '부추기기 지시가 상대의 감정을 올리는 양. 행동이 낸 사건이 올리는 감정에 더해진다.',
+    },
+    {
+      key: 'SOOTHE_AMOUNT',
+      label: '달래는 양',
+      unit: '포인트',
+      defaultValue: 40,
+      description: '달래기 지시가 자기 감정을 내리는 양. 40이면 두 번에 2단계(80)가 풀린다.',
+    },
   ]),
 
   ...group('광고', [

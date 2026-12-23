@@ -154,24 +154,20 @@ export class Mind {
     }
   }
 
-  addDirective(shifts: readonly MoodShift[], label: string, step: number): void {
-    for (const shift of shifts) {
-      const sameCount = this.reasons.filter(
-        (reason) =>
-          reason.emotion === shift.emotion &&
-          reason.source.type === 'directive' &&
-          reason.source.label === label &&
-          this.isAlive(reason, step),
-      ).length
-      this.addDecaying(
-        shift.emotion,
-        { type: 'directive', label },
-        shift.amount * this.repeatMultiplier(sameCount),
-        EVENT_REASON_SHOW_SECONDS,
-        step,
-      )
-      if (shift.amount > 0) this.holdEmotion(shift.emotion, step)
+  /** 지시로 감정을 올리거나(부추기기) 내린다(달래기). 같은 지시를 반복해도 양은 줄지 않는다. */
+  addDirective(shift: MoodShift, label: string, step: number): void {
+    if (shift.amount < 0) {
+      this.lower(shift.emotion, -shift.amount)
+      return
     }
+    this.addDecaying(
+      shift.emotion,
+      { type: 'directive', label },
+      shift.amount,
+      EVENT_REASON_SHOW_SECONDS,
+      step,
+    )
+    this.holdEmotion(shift.emotion, step)
   }
 
   /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다 */
@@ -187,12 +183,7 @@ export class Mind {
   }
 
   value(emotion: EmotionId): number {
-    const baseline = this.def.baseline?.[emotion] ?? 0
-    let total = baseline
-    for (const reason of this.reasons) {
-      if (reason.emotion === emotion) total += reason.amount
-    }
-    return clamp(total, 0, 100)
+    return clamp(this.rawValue(emotion), 0, 100)
   }
 
   stage(emotion: EmotionId): Stage {
@@ -223,11 +214,7 @@ export class Mind {
   }
 
   relieveSmall(emotion: EmotionId): void {
-    for (const reason of this.reasons) {
-      if (reason.emotion !== emotion || reason.amount <= 0) continue
-      reason.amount *= SMALL_BURST_KEEP
-      if (reason.decay) reason.decay.initial *= SMALL_BURST_KEEP
-    }
+    this.scalePositive(emotion, SMALL_BURST_KEEP)
   }
 
   catharsis(emotion: EmotionId, step: number): void {
@@ -248,6 +235,36 @@ export class Mind {
     this.stages.clear()
     this.stage2Steps.clear()
     this.lastStep = step
+  }
+
+  /** 0~100으로 자르기 전의 값 */
+  private rawValue(emotion: EmotionId): number {
+    let total = this.def.baseline?.[emotion] ?? 0
+    for (const reason of this.reasons) {
+      if (reason.emotion === emotion) total += reason.amount
+    }
+    return total
+  }
+
+  /**
+   * 쌓인 이유를 고르게 덜어 보이는 값을 amount만큼 내린다. 음수 이유를 붙이면 그것이 먼저 풀려
+   * 유지 중이던 감정이 되돌아오므로 쌓인 것 자체를 줄인다. 평소 값보다 아래로는 내려가지 않는다.
+   */
+  private lower(emotion: EmotionId, amount: number): void {
+    const piled = this.reasons
+      .filter((reason) => reason.emotion === emotion && reason.amount > 0)
+      .reduce((sum, reason) => sum + reason.amount, 0)
+    if (piled === 0) return
+    const excess = this.rawValue(emotion) - (this.value(emotion) - amount)
+    this.scalePositive(emotion, Math.max(0, 1 - excess / piled))
+  }
+
+  private scalePositive(emotion: EmotionId, ratio: number): void {
+    for (const reason of this.reasons) {
+      if (reason.emotion !== emotion || reason.amount <= 0) continue
+      reason.amount *= ratio
+      if (reason.decay) reason.decay.initial *= ratio
+    }
   }
 
   private repeatMultiplier(aliveCount: number): number {

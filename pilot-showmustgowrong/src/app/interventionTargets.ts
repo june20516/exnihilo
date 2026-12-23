@@ -1,3 +1,4 @@
+import { GOAD_AMOUNT, SOOTHE_AMOUNT } from '@/content/balance'
 import type { CameraDef, DirectiveDef, PerformerDef, StaffDef, Weight } from '@/content/types'
 import { emotionStyle } from '@/render/emotionBadge'
 import type { ActorView, BroadcastInput, BroadcastView } from '@/sim/engineTypes'
@@ -59,14 +60,15 @@ export interface TargetOption {
   directives: DirectiveOption[]
 }
 
-/** 지시의 감정 변화를 칩으로 바꾼다. 감정 이름은 그 출연자의 마음 정의에서 읽고, 모르는 감정은 건너뛴다 */
+/** 부추기기와 달래기가 바꾸는 감정을 칩으로 보인다. 터뜨리기는 칩이 없다 */
 function shiftChips(directive: DirectiveDef, def: PerformerDef): ShiftChip[] {
-  return (directive.moodShifts ?? []).flatMap((shift) => {
-    const emotion = def.mind?.emotions.find((candidate) => candidate.id === shift.emotion)
-    if (emotion === undefined) return []
-    const { text, rising } = formatMoodShift(shift, emotion.name)
-    return [{ text, rising, color: rising ? emotionStyle(shift.emotion).color : FALLING_SHIFT_COLOR }]
-  })
+  const { effect } = directive
+  if (effect.kind === 'release') return []
+  const emotion = def.mind?.emotions.find((candidate) => candidate.id === effect.emotion)
+  if (emotion === undefined) return []
+  const amount = effect.kind === 'goad' ? GOAD_AMOUNT : -SOOTHE_AMOUNT
+  const { text, rising } = formatMoodShift({ emotion: effect.emotion, amount }, emotion.name)
+  return [{ text, rising, color: rising ? emotionStyle(effect.emotion).color : FALLING_SHIFT_COLOR }]
 }
 
 function takeoverText(actor: ActorView): string | null {

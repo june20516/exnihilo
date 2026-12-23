@@ -7,12 +7,12 @@ import {
   BACKDROP_KINDS,
   COMMON_EMOTIONS,
   type ActionDef,
+  type DirectiveDef,
   type EmotionDef,
   type EmotionThresholds,
   type EquipmentDef,
   type HabitDef,
   type MindDef,
-  type MoodShift,
   type PerformerDef,
   type ReactionDef,
   type ShowDef,
@@ -275,19 +275,25 @@ function checkMind(mind: MindDef, knownTags: ReadonlySet<string>, owner: string)
   ]
 }
 
-/** 지시의 감정 변화. 지시받는 출연자의 감정만 가리킨다(mind가 없으면 공용 4개). */
-function checkMoodShifts(
-  moodShifts: MoodShift[],
-  directiveId: string,
-  emotionIds: ReadonlySet<string>,
-  owner: string,
+/** 출연자가 가진 감정 id(mind가 없으면 공용 4개) */
+function emotionIdsOf(performer: PerformerDef): ReadonlySet<string> {
+  return new Set(performer.mind?.emotions.map((emotion) => emotion.id) ?? COMMON_EMOTIONS)
+}
+
+/** 지시의 효과가 가리키는 감정. 부추기기는 태그가 맞는 상대 모두가, 나머지는 지시받는 출연자가 가져야 한다. */
+function checkDirectiveEffect(
+  directive: DirectiveDef,
+  owner: PerformerDef,
+  performers: readonly PerformerDef[],
 ): string[] {
-  const errors: string[] = []
-  for (const shift of moodShifts) {
-    if (shift.amount === 0) errors.push(`감정 변화 오류: amount 0 (${directiveId}, ${owner})`)
-    if (!emotionIds.has(shift.emotion)) errors.push(`없는 감정 오류: moodShifts ${shift.emotion} (${owner})`)
-  }
-  return errors
+  const { effect } = directive
+  const holders =
+    effect.kind === 'goad'
+      ? performers.filter((performer) => performer.tags.includes(effect.target.tag))
+      : [owner]
+  return holders
+    .filter((holder) => !emotionIdsOf(holder).has(effect.emotion))
+    .map((holder) => `없는 감정 오류: 지시 ${directive.id} ${effect.emotion} (${holder.id})`)
 }
 
 /**
@@ -384,13 +390,13 @@ export function validateShow(
     if (performer.role.trim() === '') errors.push(`빈 역할: ${performer.id}`)
     if (performer.tendency.trim() === '') errors.push(`빈 성향: ${performer.id}`)
     checkReactions(performer.reactions, performer.id)
-    const emotionIds = new Set<string>(performer.mind?.emotions.map((e) => e.id) ?? COMMON_EMOTIONS)
     for (const directive of performer.directives) {
       if (directive.expect.trim() === '') {
         errors.push(`빈 예상 결과: ${directive.id} (${performer.id})`)
       }
       for (const target of actionTargets(directive.action)) checkTarget(target, performer.id)
-      errors.push(...checkMoodShifts(directive.moodShifts ?? [], directive.id, emotionIds, performer.id))
+      if (directive.effect.kind === 'goad') checkTarget(directive.effect.target, performer.id)
+      errors.push(...checkDirectiveEffect(directive, performer, performers))
     }
     if (performer.mind) errors.push(...checkMind(performer.mind, knownTags, performer.id))
   }

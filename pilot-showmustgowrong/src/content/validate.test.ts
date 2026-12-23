@@ -8,6 +8,7 @@ import type {
   BurstDef,
   CameraDef,
   CornerDef,
+  DirectiveEffect,
   EmotionDef,
   EquipmentDef,
   HabitDef,
@@ -279,7 +280,7 @@ describe('validateShow', () => {
 
   it('지시의 expect가 비어 있으면 오류다', () => {
     const blank = makePerformer('a', {
-      directives: [{ id: 'd1', label: '지시', expect: '', action: idleAction }],
+      directives: [{ id: 'd1', label: '지시', expect: '', action: idleAction, effect: { kind: 'soothe', emotion: 'boredom' } }],
     })
     const errors = validateShow(show, [blank], [makeStaff()], equipment)
     expect(errors).toContain('빈 예상 결과: d1 (a)')
@@ -297,6 +298,7 @@ describe('validateShow', () => {
               pose: 'idle',
               emits: [{ kind: 'noise', intensity: 1, target: { tag: 'dir-ghost' } }],
             },
+            effect: { kind: 'soothe', emotion: 'boredom' },
           },
         ],
       }),
@@ -727,36 +729,38 @@ describe('validateShow', () => {
       )
     })
 
-    it('7. 지시의 moodShifts는 amount가 0이 아니고 지시받는 출연자의 감정만 가리킨다', () => {
-      const directive = (moodShifts: { emotion: string; amount: number }[]) => ({
+    it('7. 지시의 효과는 실제로 있는 감정과 태그만 가리킨다', () => {
+      const directive = (effect: DirectiveEffect) => ({
         id: 'd1',
         label: '지시',
         expect: '예상',
         action: idleAction,
-        moodShifts,
+        effect,
       })
-      const errors = (moodShifts: { emotion: string; amount: number }[], mind?: MindDef) =>
-        errorsFor(mind ?? makeMind(), { directives: [directive(moodShifts)] }).join('\n')
-      expect(errors([{ emotion: 'shyness', amount: 5 }])).toBe('')
-      expect(errors([{ emotion: 'irritation', amount: 0 }])).toContain('감정 변화 오류: amount 0 (d1, a)')
-      expect(errors([{ emotion: 'ghost', amount: 5 }])).toContain('없는 감정 오류: moodShifts ghost (a)')
-
       const noPersonal = makeMind({ emotions: [...COMMON_EMOTION_DEFS] })
       delete noPersonal.bursts.shyness
-      expect(errors([{ emotion: 'shyness', amount: 5 }], noPersonal)).toContain(
-        '없는 감정 오류: moodShifts shyness (a)',
-      )
-
-      // mind 없는 출연자는 공용 4개 id로만 검사한다
-      const noMind = (moodShifts: { emotion: string; amount: number }[]) =>
+      const errors = (effect: DirectiveEffect, mind: MindDef = makeMind()) =>
         validateShow(
           show,
-          [makePerformer('a', { directives: [directive(moodShifts)] }), makePerformer('b')],
+          [
+            makePerformer('a', { mind, directives: [directive(effect)] }),
+            makePerformer('b', { tags: ['rival'], mind: noPersonal }),
+          ],
           [makeStaff()],
           equipment,
         ).join('\n')
-      expect(noMind([{ emotion: 'boredom', amount: 5 }])).toBe('')
-      expect(noMind([{ emotion: 'shyness', amount: 5 }])).toContain('없는 감정 오류: moodShifts shyness (a)')
+
+      for (const kind of ['release', 'soothe'] as const) {
+        expect(errors({ kind, emotion: 'shyness' })).toBe('')
+        expect(errors({ kind, emotion: 'ghost' })).toContain('없는 감정 오류: 지시 d1 ghost (a)')
+        expect(errors({ kind, emotion: 'shyness' }, noPersonal)).toContain('없는 감정 오류: 지시 d1 shyness (a)')
+      }
+
+      // 부추기기는 지시받는 사람이 아니라 상대의 감정을 가리킨다
+      const goad = (tag: string, emotion: string) => errors({ kind: 'goad', target: { tag }, emotion })
+      expect(goad('rival', 'irritation')).toBe('')
+      expect(goad('rival', 'shyness')).toContain('없는 감정 오류: 지시 d1 shyness (b)')
+      expect(goad('nobody', 'irritation')).toContain('알 수 없는 태그: nobody (a)')
     })
   })
 })

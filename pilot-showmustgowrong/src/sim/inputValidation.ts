@@ -1,7 +1,7 @@
 import { AD_EFFECT_MAX_PICKS, TOLERANCE_COUNT } from '@/content/balance'
 import type { CameraDef, StaffDef } from '@/content/types'
 import type { Cast, CastMember } from './cast'
-import type { Director } from './director'
+import { usesTolerance, type Director } from './director'
 import type { BroadcastInput } from './engineTypes'
 
 interface InputValidationDeps {
@@ -27,6 +27,18 @@ function isGoneBeforeInput(
   return member.walkedOut || usedBefore > TOLERANCE_COUNT[member.def.tolerance]
 }
 
+/** 이 지시가 쓰는 내성을 묶음 안의 사용량에 더한다(달래기는 쓰지 않는다). */
+function countTolerance(
+  directedInBatch: Map<string, number>,
+  member: CastMember,
+  directiveId: string,
+): void {
+  const directive = member.def.directives.find(({ id }) => id === directiveId)
+  if (directive === undefined || !usesTolerance(directive)) return
+  const { id } = member.def
+  directedInBatch.set(id, (directedInBatch.get(id) ?? 0) + 1)
+}
+
 /**
  * Ruling 35: 입력 묶음에서 이미 이탈한(또는 같은 묶음의 앞선 지시로 이탈할) 출연자를 가리키는
  * direct와 track을 뺀다. validateInputs와 같은 기준(isGoneBeforeInput)이라 남은 묶음은 이 이유로
@@ -42,9 +54,7 @@ export function dropGoneActorInputs(
     const member = deps.cast.get(input.actorId)
     if (member === undefined) return true
     if (isGoneBeforeInput(member, directed, deps.director)) return false
-    if (input.type === 'direct') {
-      directed.set(input.actorId, (directed.get(input.actorId) ?? 0) + 1)
-    }
+    if (input.type === 'direct') countTolerance(directed, member, input.directiveId)
     return true
   })
 }
@@ -76,7 +86,7 @@ export function validateInputs(inputs: readonly BroadcastInput[], deps: InputVal
         if (isGoneBeforeInput(member, directed, deps.director)) {
           throw new Error(`이미 이탈한 출연자에게 지시했습니다: ${input.actorId}`)
         }
-        directed.set(input.actorId, (directed.get(input.actorId) ?? 0) + 1)
+        countTolerance(directed, member, input.directiveId)
         break
       }
       case 'track': {

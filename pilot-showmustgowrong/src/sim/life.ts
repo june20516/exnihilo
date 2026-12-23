@@ -259,13 +259,8 @@ export class StudioLife {
     return state.outputs
   }
 
-  addDirective(
-    actorId: string,
-    shifts: readonly MoodShift[],
-    label: string,
-    step: number,
-  ): void {
-    this.actors.get(actorId)?.mind.addDirective(shifts, label, step)
+  addDirective(actorId: string, shift: MoodShift, label: string, step: number): void {
+    this.actors.get(actorId)?.mind.addDirective(shift, label, step)
   }
 
   /** 재정비: 감정·후련함·단계·버릇 시계·응답 대기·쿨다운을 모두 처음으로 돌린다 */

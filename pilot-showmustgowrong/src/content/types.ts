@@ -72,14 +72,22 @@ export interface ReactionDef {
   action: ActionDef
 }
 
+/**
+ * 지시가 감정에 하는 일(emotion-control spec 2절).
+ * goad: 상대의 감정을 부추긴다. release: 자기 감정을 쌓인 만큼 터뜨린다. soothe: 자기 감정을 달랜다.
+ */
+export type DirectiveEffect =
+  | { kind: 'goad'; target: { tag: string }; emotion: EmotionId }
+  | { kind: 'release'; emotion: EmotionId }
+  | { kind: 'soothe'; emotion: EmotionId }
+
 export interface DirectiveDef {
   id: string
   label: string
   /** 이 지시를 하면 어떻게 되는지 한 줄(판단 카드에 보인다) */
   expect: string
   action: ActionDef
-  /** 지시받은 출연자 자신의 감정 변화 */
-  moodShifts?: MoodShift[]
+  effect: DirectiveEffect
 }
 
 export type Weight = 'light' | 'normal' | 'heavy'

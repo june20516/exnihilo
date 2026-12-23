@@ -294,14 +294,14 @@ test('개입 버튼 → 출연자 클릭 → 카드와 줄어드는 남은 시�
   await expect.poll(readSeconds, { timeout: 3_000 }).toBeLessThan(first - 0.5)
   await saveScreenshot(page, INTERVENTION_SCREENSHOT_PATH)
 
-  // stepUp: 카메라로 돌진하며 소음 1을 낸다(lineup.ts). 지시 뒤에 생긴 줄(data-log-index가 더 큰 줄)에
-  // 그 소음이 남는다. 줄 개수는 로그가 밀리면 흔들리므로 세지 않는다.
+  // pressGuest: 게스트에게 분노 1을 낸다(lineup.ts). 지시 뒤에 생긴 줄(data-log-index가 더 큰 줄)에
+  // 그 분노가 남는다. 줄 개수는 로그가 밀리면 흔들리므로 세지 않는다.
   const lastIndexBefore = await newestLogIndex(page)
-  await card.getByTestId('directive-stepUp').click()
+  await card.getByTestId('directive-pressGuest').click()
   await expect(panel).toBeHidden()
   await expect
     .poll(() => logTextsAfter(page, lastIndexBefore), { timeout: 3_000 })
-    .toContain('렉스 쪽에서 소리가 난다')
+    .toMatch(/렉스가 오카포에게/)
   // 지시가 반영돼 내성이 하나 줄었다
   await page.keyboard.press('Space')
   await expect(page.getByTestId('target-rex')).toContainText('내성 4')

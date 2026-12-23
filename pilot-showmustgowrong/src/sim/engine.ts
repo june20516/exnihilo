@@ -52,7 +52,7 @@ import { BroadcastScore, inFrame, viewersTrendOf } from './broadcast'
 import { CameraRig, type DirectedAim } from './cameraRig'
 import { Cast, STANDING_Y, type CastMember } from './cast'
 import { describeEvent, describeRootEvent, entityName, withObject, withSubject } from './describe'
-import { Director, type AdEffect } from './director'
+import { Director, type AdEffect, type ExecutedDirective } from './director'
 import { StudioLife, type BurstRecord, type LifeMember, type StageRecord } from './life'
 import { eventNoun } from './narration'
 import { LifeActions, type ActionOptions, type ActionResult, type LineInput } from './lifeActions'
@@ -546,10 +546,21 @@ export class Broadcast {
       this.walkOut(member)
       return
     }
-    this.life.addDirective(actorId, outcome.moodShifts, outcome.label, this.stepCount)
+    this.applyDirectiveEffect(member, outcome)
     const cause = this.takeoverCause(member)
     const linePrefix = cause === null ? undefined : this.takeoverPrefix(member, cause)
     this.executeAction(member, outcome.action, cause, { linePrefix })
+  }
+
+  /** 부추기기는 상대의, 달래기는 자기의 감정을 바꾼다. 부추길 상대가 무대에 없으면 행동만 남는다. */
+  private applyDirectiveEffect(member: CastMember, outcome: ExecutedDirective): void {
+    const { effect, amount, label } = outcome
+    if (effect.kind === 'release') return
+    const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
+    const targetId =
+      effect.kind === 'goad' ? this.locator.resolveTarget(effect.target, emitter, null).id : emitter.id
+    if (targetId === null) return
+    this.life.addDirective(targetId, { emotion: effect.emotion, amount }, label, this.stepCount)
   }
 
   /** "<출처>의 <사고>에 이어 ". 자기 사고를 이으면 뒤 문장의 주어와 겹치므로 이름을 뺀다. */
