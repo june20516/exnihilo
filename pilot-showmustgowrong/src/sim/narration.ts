@@ -125,6 +125,14 @@ export function stageLine(name: string, recall: HabitDef | null, emotion: Emotio
   return `${subjectPhrase(name, recall)} ${emotion.stageLines[stage - 1]}`
 }
 
+/** 지시로 터뜨린 줄의 앞머리 */
+export const SIGNAL_LEAD_IN = 'PD의 신호에 '
+
+/** 쌓인 감정이 없어 터뜨리기가 싱겁게 끝난 줄(앞머리 제외) */
+export function fizzleLine(name: string): string {
+  return `${withSubject(name)} 머뭇거리다 만다`
+}
+
 /** 터짐 줄. 쌓임이 회상보다 앞서므로 이유가 있으면 회상은 쓰지 않는다 */
 export function burstLine(
   name: string,

@@ -29,7 +29,7 @@ import type {
   StaffDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
-import { ACTION_ONLY } from '@/test-support/fixtureEffect'
+import { actionOnly } from '@/test-support/fixtureEffect'
 import { STANDING_Y } from './cast'
 import { Broadcast, replay, type BroadcastInput, type BroadcastSetup } from './engine'
 import type { PhenomenonEvent } from './phenomena'
@@ -131,8 +131,7 @@ const directive = (id: string, action: ActionDef): DirectiveDef => ({
   id,
   label: id,
   expect: id,
-  action,
-  effect: ACTION_ONLY,
+  effect: actionOnly(action),
 })
 
 const CALM = directive('calm', { pose: 'idle', emits: [] })

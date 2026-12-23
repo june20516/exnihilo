@@ -208,6 +208,14 @@ export class Mind {
       }))
   }
 
+  /** 그 감정을 가장 크게 올리고 있는 사건. 사건 이유가 없으면 null */
+  topEvent(emotion: EmotionId): PhenomenonEvent | null {
+    for (const { source } of this.topReasons(emotion, this.reasons.length)) {
+      if (source.type === 'event') return source.event
+    }
+    return null
+  }
+
   /** 그 감정의 단계 문턱(개인 설정이 없으면 기본값) */
   thresholds(emotion: EmotionId): EmotionThresholds {
     return this.def.thresholds?.[emotion] ?? DEFAULT_THRESHOLDS

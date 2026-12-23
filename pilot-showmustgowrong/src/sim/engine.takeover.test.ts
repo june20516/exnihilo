@@ -117,7 +117,8 @@ describe('지시로 연쇄 이어받기', () => {
     const second = directAndFind(broadcast, OKAFOR_REBUT)
     expect(second.causeId).toBe(first.id)
     expect(second.depth).toBe(first.depth + 1)
-    expect(lineOf(broadcast, second).text.startsWith('렉스의 ')).toBe(true)
+    // 짜증이 쌓이지 않아 싱겁게 끝나지만 연쇄는 이어진다
+    expect(lineOf(broadcast, second).text).toBe('PD의 신호에 오카포가 머뭇거리다 만다')
   })
 
   it('5초를 넘기면 이어받지 않는다', async () => {

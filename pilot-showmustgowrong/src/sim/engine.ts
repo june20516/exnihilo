@@ -34,7 +34,9 @@ import { GAUGE_KINDS } from '@/content/types'
 import type {
   ActionDef,
   CameraDef,
+  DirectiveEffect,
   EmitDef,
+  EmotionId,
   EquipmentDef,
   GaugeKind,
   Intensity,
@@ -53,7 +55,13 @@ import { CameraRig, type DirectedAim } from './cameraRig'
 import { Cast, STANDING_Y, type CastMember } from './cast'
 import { describeEvent, describeRootEvent, entityName, withObject, withSubject } from './describe'
 import { Director, type AdEffect, type ExecutedDirective } from './director'
-import { StudioLife, type BurstRecord, type LifeMember, type StageRecord } from './life'
+import {
+  StudioLife,
+  type BurstRecord,
+  type BurstSizeShift,
+  type LifeMember,
+  type StageRecord,
+} from './life'
 import { eventNoun } from './narration'
 import { LifeActions, type ActionOptions, type ActionResult, type LineInput } from './lifeActions'
 import { EventLog, isStir, type Perceiver, type PhenomenonEvent } from './phenomena'
@@ -467,9 +475,24 @@ export class Broadcast {
       .map((event) => ({
         actorId: this.performerActorId(event),
         step: event.step,
-        text: this.describe(event),
+        text: this.burstLineText(event) ?? this.describe(event),
         depth: event.depth,
       }))
+  }
+
+  /** 터짐이 낸 사건이면 그 터짐 줄의 문장. 터짐은 사건을 여러 개 내도 줄은 하나다. */
+  private burstLineText(event: PhenomenonEvent): string | null {
+    const line = this.lines.find(
+      (candidate) =>
+        candidate.kind === 'incident' &&
+        candidate.emotion !== null &&
+        candidate.actorId === event.sourceId &&
+        candidate.eventId !== null &&
+        candidate.lastEventId !== null &&
+        candidate.eventId <= event.id &&
+        event.id <= candidate.lastEventId,
+    )
+    return line?.text ?? null
   }
 
   summary(): BroadcastSummary {
@@ -546,21 +569,41 @@ export class Broadcast {
       this.walkOut(member)
       return
     }
-    this.applyDirectiveEffect(member, outcome)
     const cause = this.takeoverCause(member)
+    const { effect } = outcome
+    if (effect.kind === 'release') {
+      this.releaseEmotion(member, effect.emotion, outcome.sizeShift, cause)
+      return
+    }
+    this.shiftEmotion(member, effect, outcome)
     const linePrefix = cause === null ? undefined : this.takeoverPrefix(member, cause)
-    this.executeAction(member, outcome.action, cause, { linePrefix })
+    this.executeAction(member, effect.action, cause, { linePrefix })
   }
 
   /** 부추기기는 상대의, 달래기는 자기의 감정을 바꾼다. 부추길 상대가 무대에 없으면 행동만 남는다. */
-  private applyDirectiveEffect(member: CastMember, outcome: ExecutedDirective): void {
-    const { effect, amount, label } = outcome
-    if (effect.kind === 'release') return
+  private shiftEmotion(
+    member: CastMember,
+    effect: Exclude<DirectiveEffect, { kind: 'release' }>,
+    { amount, label }: ExecutedDirective,
+  ): void {
     const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
     const targetId =
       effect.kind === 'goad' ? this.locator.resolveTarget(effect.target, emitter, null).id : emitter.id
     if (targetId === null) return
     this.life.addDirective(targetId, { emotion: effect.emotion, amount }, label, this.stepCount)
+  }
+
+  /** 쌓인 감정을 지금 터뜨린다. 쌓인 것이 없으면 싱겁게 끝난다. */
+  private releaseEmotion(
+    member: CastMember,
+    emotion: EmotionId,
+    sizeShift: BurstSizeShift,
+    cause: PhenomenonEvent | null,
+  ): void {
+    const actorId = member.def.id
+    const output = this.life.release(actorId, emotion, sizeShift, this.stepCount)
+    if (output === null) this.lifeActions.fizzle(actorId, cause)
+    else this.lifeActions.release(output, { cause })
   }
 
   /** "<출처>의 <사고>에 이어 ". 자기 사고를 이으면 뒤 문장의 주어와 겹치므로 이름을 뺀다. */
@@ -1348,6 +1391,7 @@ export class Broadcast {
     kind,
     depth,
     eventId,
+    lastEventId = eventId,
     position,
     emotion = null,
     stage = null,
@@ -1363,7 +1407,7 @@ export class Broadcast {
       last.emotion === emotion
     if (sameAsLast) {
       last.repeat += 1
-      if (eventId !== null) last.lastEventId = eventId
+      if (lastEventId !== null) last.lastEventId = lastEventId
       return
     }
     this.lastNewLineStep = this.stepCount
@@ -1377,7 +1421,7 @@ export class Broadcast {
       repeat: 1,
       depth,
       eventId,
-      lastEventId: eventId,
+      lastEventId,
       leadIn,
       actorId,
       x: position.x,

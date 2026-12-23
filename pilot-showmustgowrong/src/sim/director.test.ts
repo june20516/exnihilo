@@ -21,15 +21,14 @@ const SHOUT: ActionDef = {
   ],
 }
 
-const GOAD: DirectiveEffect = { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation' }
+const GOAD: DirectiveEffect = { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation', action: SHOUT }
 const RELEASE: DirectiveEffect = { kind: 'release', emotion: 'irritation' }
-const SOOTHE: DirectiveEffect = { kind: 'soothe', emotion: 'irritation' }
+const SOOTHE: DirectiveEffect = { kind: 'soothe', emotion: 'irritation', action: SHOUT }
 
 /** 엇나가지 않은 shout의 결과 */
 const PLAIN_SHOUT: DirectiveOutcome = {
   kind: 'executed',
   misfired: false,
-  action: SHOUT,
   label: '소리쳐',
   effect: GOAD,
   amount: GOAD_AMOUNT,
@@ -54,9 +53,9 @@ function performer(
     tags: [],
     reactions: [],
     directives: [
-      { id: 'shout', label: '소리쳐', expect: '분노 2', action: SHOUT, effect: GOAD },
-      { id: 'release', label: '터뜨려', expect: '터짐', action: SHOUT, effect: RELEASE },
-      { id: 'soothe', label: '진정해', expect: '짜증이 내려감', action: SHOUT, effect: SOOTHE },
+      { id: 'shout', label: '소리쳐', expect: '분노 2', effect: GOAD },
+      { id: 'release', label: '터뜨려', expect: '터짐', effect: RELEASE },
+      { id: 'soothe', label: '진정해', expect: '짜증이 내려감', effect: SOOTHE },
     ],
     misfire,
   }
@@ -219,18 +218,20 @@ describe('Director 출연자 지시', () => {
       kind: 'executed',
       misfired: true,
       label: '소리쳐',
-      effect: GOAD,
+      effect: {
+        ...GOAD,
+        action: {
+          pose: 'angry',
+          move: { type: 'dash', toward: 'nearestPerformer', speed: 6 },
+          emits: [
+            { kind: 'anger', intensity: 3, target: 'none' },
+            { kind: 'noise', intensity: 2, target: 'none' },
+            { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
+          ],
+        },
+      },
       amount: GOAD_AMOUNT * OVERDO_MULTIPLIER,
       sizeShift: 0,
-      action: {
-        pose: 'angry',
-        move: { type: 'dash', toward: 'nearestPerformer', speed: 6 },
-        emits: [
-          { kind: 'anger', intensity: 3, target: 'none' },
-          { kind: 'noise', intensity: 2, target: 'none' },
-          { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
-        ],
-      },
     })
   })
 
@@ -244,12 +245,16 @@ describe('Director 출연자 지시', () => {
     const director = makeDirector()
     const { outcome } = direct(director, 'awk', 6, createRng(MISFIRE_SEED))
     expect(outcome).toMatchObject({ kind: 'executed', misfired: true })
-    if (outcome.kind !== 'executed') return
-    expect(outcome.action.emits).toEqual([
-      { kind: 'anger', intensity: 1, target: 'none' },
-      { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
-    ])
-    expect(outcome.action.move).toEqual(SHOUT.move)
+    expect(executedOf(outcome).effect).toEqual({
+      ...GOAD,
+      action: {
+        ...SHOUT,
+        emits: [
+          { kind: 'anger', intensity: 1, target: 'none' },
+          { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
+        ],
+      },
+    })
   })
 
   it('엇나감 변환은 원본 ActionDef를 바꾸지 않는다', () => {

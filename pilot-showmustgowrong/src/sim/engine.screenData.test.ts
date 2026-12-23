@@ -44,8 +44,8 @@ describe('연쇄 줄의 주인공', () => {
   it('longestChain 줄의 actorId는 사건 주인공 출연자, 장비·관객이면 null', async () => {
     const broadcast = await open(lineupSetup())
     run(broadcast, 10)
-    // 프리야의 큰 웃음 -> 관객이 웃음을 터뜨리는 연쇄(관객은 출연자가 아니다)
-    broadcast.step([{ type: 'direct', actorId: 'priya', directiveId: 'laughBig' }])
+    // 프리야의 웃음 -> 관객이 웃음을 터뜨리는 연쇄(관객은 출연자가 아니다)
+    broadcast.step([{ type: 'direct', actorId: 'priya', directiveId: 'cutHost' }])
     run(broadcast, STEPS_PER_SECOND * 10)
 
     const chain = broadcast.longestChain()
@@ -62,7 +62,7 @@ describe('연쇄 줄의 주인공', () => {
   it('로그 줄의 actorId는 같은 사건의 연쇄 줄 actorId와 같고, 스태프 줄은 null이다', async () => {
     const broadcast = await open(lineupSetup())
     run(broadcast, 10)
-    broadcast.step([{ type: 'direct', actorId: 'priya', directiveId: 'laughBig' }])
+    broadcast.step([{ type: 'direct', actorId: 'priya', directiveId: 'cutHost' }])
     run(broadcast, STEPS_PER_SECOND * 10)
 
     const lines = broadcast.logLines()

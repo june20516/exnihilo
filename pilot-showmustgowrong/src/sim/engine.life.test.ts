@@ -4,6 +4,7 @@ import {
   LOG_NUDGE_BODY_SECONDS,
   STEP_SECONDS,
   GOAD_AMOUNT,
+  SMALL_BURST_KEEP,
   SOOTHE_AMOUNT,
 } from '@/content/balance'
 import { COMMON_EMOTION_DEFS } from '@/content/emotions'
@@ -21,7 +22,7 @@ import type {
   ShowDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
-import { ACTION_ONLY } from '@/test-support/fixtureEffect'
+import { actionOnly } from '@/test-support/fixtureEffect'
 import { describeRootEvent, withSubject } from './describe'
 import {
   Broadcast,
@@ -33,6 +34,7 @@ import {
 import { isStir, type PhenomenonEvent } from './phenomena'
 
 const STEPS_PER_SECOND = Math.round(1 / STEP_SECONDS)
+const LIFE_TICK_STEPS = Math.round(LIFE_TICK_BODY_SECONDS * STEPS_PER_SECOND)
 const seconds = (value: number) => Math.round(value * STEPS_PER_SECOND)
 
 // ── fixture: 작은 mind(공용 감정 4개, 정적 → 지루함, 버릇 2개, 응답 버릇 1개) ──
@@ -120,8 +122,7 @@ const CALM: DirectiveDef = {
   id: 'calm',
   label: '진정',
   expect: '진정한다',
-  action: { pose: 'idle', emits: [] },
-  effect: ACTION_ONLY,
+  effect: actionOnly({ pose: 'idle', emits: [] }),
 }
 
 function performer(
@@ -158,8 +159,10 @@ const SNAP: DirectiveDef = {
   id: 'snap',
   label: '다그쳐',
   expect: '화를 낸다',
-  action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: 'nearestPerformer' }] },
-  effect: ACTION_ONLY,
+  effect: actionOnly({
+    pose: 'angry',
+    emits: [{ kind: 'anger', intensity: 1, target: 'nearestPerformer' }],
+  }),
 }
 
 /** mind 없이 지시로만 분노를 내는 렉스 */
@@ -676,19 +679,18 @@ describe('이탈과 mind 없는 출연자', () => {
 })
 
 describe('지시의 감정 변화', () => {
+  const IDLE_ACTION: ActionDef = { pose: 'idle', emits: [] }
   const GOAD: DirectiveDef = {
     id: 'goad',
     label: '약 올려',
     expect: 'MC의 짜증이 쌓인다',
-    action: { pose: 'idle', emits: [] },
-    effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation' },
+    effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation', action: IDLE_ACTION },
   }
   const SOOTHE: DirectiveDef = {
     id: 'soothe',
     label: '참아',
     expect: '짜증이 내려간다',
-    action: { pose: 'idle', emits: [] },
-    effect: { kind: 'soothe', emotion: 'irritation' },
+    effect: { kind: 'soothe', emotion: 'irritation', action: IDLE_ACTION },
   }
   const goadBy = (actorId: string): BroadcastInput => ({ type: 'direct', actorId, directiveId: 'goad' })
   const soothe = (actorId: string): BroadcastInput => ({ type: 'direct', actorId, directiveId: 'soothe' })
@@ -769,6 +771,85 @@ describe('지시의 감정 변화', () => {
     run(broadcast, seconds(15), recorder, goads)
     const burstLine = recorder.lines.find((line) => /^PD의 '약 올려'에 렉스[이가] /.test(line.text))
     expect(burstLine).toMatchObject({ kind: 'incident', eventId: null, depth: 1, emotion: 'irritation' })
+  })
+
+  const RELEASE: DirectiveDef = {
+    id: 'release',
+    label: '터뜨려',
+    expect: '짜증이 터진다',
+    effect: { kind: 'release', emotion: 'irritation' },
+  }
+  const release: BroadcastInput = { type: 'direct', actorId: 'rex', directiveId: 'release' }
+  const releaseSetup = (rex: Partial<PerformerDef> = {}): BroadcastSetup => {
+    const bursts = burstsOf({ small: SMALL_BURST, big: BIG_BURST })
+    const moodyRex = moody('rex', '렉스', 'host', {
+      directives: [RELEASE],
+      mind: mind({ sensitivities: [], bursts, habits: [NOSE_PICK] }),
+      ...rex,
+    })
+    return setup({ performers: [moodyRex, moody('mo', '모', 'guest')] })
+  }
+  /** 렉스의 짜증을 goads번 부추긴 뒤 단계가 정해진 방송 */
+  async function goaded(goads: number, rex: Partial<PerformerDef> = {}): Promise<Broadcast> {
+    const broadcast = await open(releaseSetup(rex))
+    broadcast.step(Array.from({ length: goads }, () => goadBy('mo')))
+    run(broadcast, LIFE_TICK_STEPS)
+    return broadcast
+  }
+  const linesAfterRelease = (broadcast: Broadcast) => {
+    const { currentStep } = broadcast
+    broadcast.step([release])
+    return broadcast.logLines().filter((line) => line.step >= currentStep)
+  }
+
+  it.each([
+    [0, 'PD의 신호에 렉스가 머뭇거리다 만다', 0],
+    [4, 'PD의 신호에 렉스가 모에게 투덜댄다', 60 * SMALL_BURST_KEEP],
+    [6, 'PD의 신호에 렉스가 욕을 퍼붓는다', 0],
+  ])('짜증을 %d번 부추긴 뒤 터뜨리면 "%s" 줄이 남는다', async (goads, text, left) => {
+    const broadcast = await goaded(goads)
+    expect(linesAfterRelease(broadcast)).toMatchObject([{ text, kind: 'incident', actorId: 'rex' }])
+    expect(irritationOf(broadcast, 'rex')?.value).toBeCloseTo(left)
+  })
+
+  it('지시로 난 터짐의 문장이 가장 긴 연쇄에도 보인다', async () => {
+    const broadcast = await goaded(6)
+    broadcast.step([release])
+    expect(broadcast.longestChain().map(({ text }) => text)).toContain('PD의 신호에 렉스가 욕을 퍼붓는다')
+  })
+
+  it('날아가거나 넘어진 출연자에게 보내도 방송이 이어진다', async () => {
+    const jump: ActionDef = { pose: 'fallen', move: { type: 'leap', toward: 'none', speed: 8 }, emits: [] }
+    const hop: BurstAction = { line: '날뛴다', action: jump }
+    // 작은 터짐은 감정을 조금만 줄이므로 떠 있는 동안에도 계속 터진다
+    const broadcast = await goaded(5, {
+      mind: mind({ sensitivities: [], bursts: burstsOf({ small: hop, big: hop }), habits: [NOSE_PICK] }),
+    })
+    const poses = new Set<string>()
+    for (let count = 0; count < 4; count++) {
+      broadcast.step([release])
+      run(broadcast, 20)
+      const rex = broadcast.view().actors.find((actor) => actor.id === 'rex')
+      if (rex === undefined) throw new Error('렉스가 없습니다.')
+      poses.add(rex.pose)
+      for (const value of [rex.x, rex.y, rex.z]) expect(Number.isFinite(value)).toBe(true)
+    }
+    expect(broadcast.burstRecords()).toHaveLength(4)
+    expect([...poses].some((pose) => pose === 'flying' || pose === 'fallen')).toBe(true)
+  })
+
+  it('터뜨리기와 엇나감이 섞인 방송을 replay하면 같은 결과다', async () => {
+    const broadcast = await goaded(6, { misfire: 'overdo' })
+    const inputs = new Map<number, BroadcastInput[]>(
+      [100, 400, 700, 1000].map((step) => [step, [release]]),
+    )
+    run(broadcast, 1500, undefined, inputs)
+    const replayed = await replay(
+      releaseSetup({ misfire: 'overdo' }),
+      broadcast.inputLog(),
+      broadcast.currentStep,
+    )
+    expect(replayed).toEqual(broadcast.view())
   })
 
   it('감정 변화 지시와 엇나감이 섞인 방송을 replay하면 같은 결과다', async () => {

@@ -37,19 +37,26 @@ const REX: PerformerDef = {
       id: 'stepUp',
       label: '카메라 앞으로 나오세요',
       expect: '송출 화면 안으로 걸어 들어가 소음 1',
-      action: {
-        pose: 'idle',
-        move: { type: 'walk', toward: 'onAirFrame', speed: 4 },
-        emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+      effect: {
+        kind: 'soothe',
+        emotion: 'attention',
+        action: {
+          pose: 'idle',
+          move: { type: 'walk', toward: 'onAirFrame', speed: 4 },
+          emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+        },
       },
-      effect: { kind: 'soothe', emotion: 'attention' },
     },
     {
       id: 'pressGuest',
       label: '게스트를 몰아붙이세요',
       expect: '게스트에게 쏘아붙여 짜증을 돋운다',
-      action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'guest' } }] },
-      effect: { kind: 'goad', target: { tag: 'guest' }, emotion: 'irritation' },
+      effect: {
+        kind: 'goad',
+        target: { tag: 'guest' },
+        emotion: 'irritation',
+        action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'guest' } }] },
+      },
     },
   ],
 }
@@ -86,18 +93,21 @@ const PRIYA: PerformerDef = {
       id: 'laughBig',
       label: '크게 웃어 주세요',
       expect: '참던 웃음을 흥분만큼 터뜨린다',
-      action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 2, target: 'none' }] },
       effect: { kind: 'release', emotion: 'excitement' },
     },
     {
       id: 'cutHost',
       label: 'MC 한 번 끊어 주세요',
       expect: 'MC의 말을 웃음으로 끊어 짜증을 돋운다',
-      action: {
-        pose: 'laugh',
-        emits: [{ kind: 'laughter', intensity: 1, target: { tag: 'host' } }],
+      effect: {
+        kind: 'goad',
+        target: { tag: 'host' },
+        emotion: 'irritation',
+        action: {
+          pose: 'laugh',
+          emits: [{ kind: 'laughter', intensity: 1, target: { tag: 'host' } }],
+        },
       },
-      effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation' },
     },
   ],
 }
@@ -122,26 +132,32 @@ const OKAFOR: PerformerDef = {
       id: 'rebut',
       label: '반박하세요',
       expect: '참던 짜증을 쌓인 만큼 터뜨린다',
-      action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 2, target: { tag: 'host' } }] },
       effect: { kind: 'release', emotion: 'irritation' },
     },
     {
       id: 'approachHost',
       label: 'MC한테 가 보세요',
       expect: 'MC에게 바짝 다가가 짜증을 돋운다',
-      action: {
-        pose: 'idle',
-        move: { type: 'dash', toward: { tag: 'host' }, speed: 4 },
-        emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+      effect: {
+        kind: 'goad',
+        target: { tag: 'host' },
+        emotion: 'irritation',
+        action: {
+          pose: 'idle',
+          move: { type: 'dash', toward: { tag: 'host' }, speed: 4 },
+          emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+        },
       },
-      effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation' },
     },
     {
       id: 'calmDown',
       label: '진정하세요',
       expect: '자리에서 숨을 고른다',
-      action: { pose: 'idle', emits: [] },
-      effect: { kind: 'soothe', emotion: 'irritation' },
+      effect: {
+        kind: 'soothe',
+        emotion: 'irritation',
+        action: { pose: 'idle', emits: [] },
+      },
     },
   ],
 }
@@ -171,23 +187,22 @@ const MO: PerformerDef = {
       id: 'flex',
       label: '힘 자랑 해 주세요',
       expect: '끓어오른 흥분을 쌓인 만큼 터뜨린다',
-      action: {
-        pose: 'angry',
-        move: { type: 'leap', toward: 'none', speed: 6 },
-        emits: [{ kind: 'noise', intensity: 2, target: 'none' }],
-      },
       effect: { kind: 'release', emotion: 'excitement' },
     },
     {
       id: 'approachHost',
       label: 'MC한테 가 보세요',
       expect: 'MC에게 돌진해 겁을 준다(충돌 위험)',
-      action: {
-        pose: 'idle',
-        move: { type: 'dash', toward: { tag: 'host' }, speed: 6 },
-        emits: [],
+      effect: {
+        kind: 'goad',
+        target: { tag: 'host' },
+        emotion: 'anxiety',
+        action: {
+          pose: 'idle',
+          move: { type: 'dash', toward: { tag: 'host' }, speed: 6 },
+          emits: [],
+        },
       },
-      effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'anxiety' },
     },
   ],
 }
@@ -218,19 +233,22 @@ const JUNE: PerformerDef = {
       id: 'story',
       label: '옛날이야기 해 주세요',
       expect: '참던 수다를 쌓인 만큼 풀어놓는다',
-      action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 1, target: 'none' }] },
       effect: { kind: 'release', emotion: 'chatter' },
     },
     {
       id: 'stepUp',
       label: '카메라 앞으로 나오세요',
       expect: '송출 화면 안으로 천천히 걸어 들어가 패널을 들뜨게 한다',
-      action: {
-        pose: 'idle',
-        move: { type: 'walk', toward: 'onAirFrame', speed: 2 },
-        emits: [],
+      effect: {
+        kind: 'goad',
+        target: { tag: 'panel' },
+        emotion: 'excitement',
+        action: {
+          pose: 'idle',
+          move: { type: 'walk', toward: 'onAirFrame', speed: 2 },
+          emits: [],
+        },
       },
-      effect: { kind: 'goad', target: { tag: 'panel' }, emotion: 'excitement' },
     },
   ],
 }

@@ -394,8 +394,11 @@ export function validateShow(
       if (directive.expect.trim() === '') {
         errors.push(`빈 예상 결과: ${directive.id} (${performer.id})`)
       }
-      for (const target of actionTargets(directive.action)) checkTarget(target, performer.id)
-      if (directive.effect.kind === 'goad') checkTarget(directive.effect.target, performer.id)
+      const { effect } = directive
+      if (effect.kind !== 'release') {
+        for (const target of actionTargets(effect.action)) checkTarget(target, performer.id)
+      }
+      if (effect.kind === 'goad') checkTarget(effect.target, performer.id)
       errors.push(...checkDirectiveEffect(directive, performer, performers))
     }
     if (performer.mind) errors.push(...checkMind(performer.mind, knownTags, performer.id))

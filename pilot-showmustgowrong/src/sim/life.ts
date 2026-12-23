@@ -65,18 +65,20 @@ export interface LifeContext {
 
 export type { HabitTargetResolved }
 
+export interface BurstOutput {
+  type: 'burst'
+  actorId: string
+  emotion: EmotionDef
+  size: 'small' | 'big'
+  burst: BurstAction
+  intense: boolean
+  cause: PhenomenonEvent | null
+  top: Reason[]
+}
+
 export type LifeOutput =
   | { type: 'stage'; actorId: string; emotion: EmotionDef; stage: 1 | 2 }
-  | {
-      type: 'burst'
-      actorId: string
-      emotion: EmotionDef
-      size: 'small' | 'big'
-      burst: BurstAction
-      intense: boolean
-      cause: PhenomenonEvent | null
-      top: Reason[]
-    }
+  | BurstOutput
   | {
       type: 'habit'
       actorId: string
@@ -84,6 +86,18 @@ export type LifeOutput =
       target: HabitTargetResolved
       cause: PhenomenonEvent | null
     }
+
+/** 엇나간 터뜨리기가 옮기는 터짐 단계 */
+export type BurstSizeShift = -1 | 0 | 1
+export type ReleaseSize = 'fizzle' | 'small' | 'big'
+
+const RELEASE_SIZES: readonly ReleaseSize[] = ['fizzle', 'small', 'big']
+
+/** 터뜨리기 지시의 크기: 쌓인 단계 그대로이고, 엇나가면 한 단계 옮긴다(양 끝에서 멈춘다) */
+export function releaseSize(stage: Stage, sizeShift: BurstSizeShift): ReleaseSize {
+  const index = Math.min(RELEASE_SIZES.length - 1, Math.max(0, stage + sizeShift))
+  return RELEASE_SIZES[index]
+}
 
 export interface BurstRecord {
   step: number
@@ -263,6 +277,25 @@ export class StudioLife {
     this.actors.get(actorId)?.mind.addDirective(shift, label, step)
   }
 
+  /**
+   * 지시로 감정을 지금 쌓인 만큼 터뜨린다. 저절로 터질 때와 같은 출력을 내고 감정을 비우며, 난수는 쓰지 않는다.
+   * 쌓인 것이 없어 싱겁게 끝나면 null이다. 연쇄가 이어지게 원인은 가장 큰 사건 이유로 한다.
+   */
+  release(
+    actorId: string,
+    emotion: EmotionId,
+    sizeShift: BurstSizeShift,
+    step: number,
+  ): BurstOutput | null {
+    const actor = this.actors.get(actorId)
+    if (!actor || !actor.def.bursts[emotion]) return null
+    const size = releaseSize(actor.mind.stage(emotion), sizeShift)
+    if (size === 'fizzle') return null
+    const cause = actor.mind.topEvent(emotion)
+    const roll: BurstRoll = { def: this.emotionDef(actor, emotion), size }
+    return { ...this.burstOutput(actorId, actor, roll, step), cause }
+  }
+
   /** 재정비: 감정·후련함·단계·버릇 시계·응답 대기·쿨다운을 모두 처음으로 돌린다 */
   resetAll(step: number): void {
     for (const actor of this.actors.values()) {
@@ -395,7 +428,7 @@ export class StudioLife {
     actor: Actor,
     { def: emotion, size }: BurstRoll,
     step: number,
-  ): LifeOutput {
+  ): BurstOutput {
     const burstDef = actor.def.bursts[emotion.id]
     const source = size === 'big' ? burstDef.big : burstDef.small
     const top = actor.mind.topReasons(emotion.id, LIFE_TOP_REASON_COUNT)

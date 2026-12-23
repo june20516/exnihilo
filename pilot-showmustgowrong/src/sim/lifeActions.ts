@@ -2,8 +2,8 @@ import type { ActionDef, EmotionId, HabitDef, MoveDef } from '@/content/types'
 import type { Cast, CastMember } from './cast'
 import { entityName } from './describe'
 import type { LogKind } from './engineTypes'
-import type { HabitTargetResolved, LifeOutput, StudioLife } from './life'
-import { burstLine, eventNoun, habitLine, stageLine } from './narration'
+import type { BurstOutput, HabitTargetResolved, LifeOutput, StudioLife } from './life'
+import { burstLine, eventNoun, fizzleLine, habitLine, SIGNAL_LEAD_IN, stageLine } from './narration'
 import type { EventLog, PhenomenonEvent } from './phenomena'
 import { NO_TARGET, type Emitter, type StageLocator, type Target } from './targeting'
 import type { Vec3 } from './vec'
@@ -14,6 +14,8 @@ export interface LineInput {
   kind: LogKind
   depth: number
   eventId: number | null
+  /** 줄 하나가 사건을 여러 개 가질 때 마지막 사건의 id. 기본 eventId */
+  lastEventId?: number | null
   position: Vec3
   emotion?: EmotionId | null
   /** stage 줄의 진입 단계. 기본 null */
@@ -65,7 +67,12 @@ export interface LifeActionDeps {
 }
 
 type HabitOutput = Extract<LifeOutput, { type: 'habit' }>
-type BurstOutput = Extract<LifeOutput, { type: 'burst' }>
+
+/** 터뜨리기 지시를 받았지만 쌓인 감정이 없을 때의 행동 */
+const FIZZLE_ACTION: ActionDef = {
+  pose: 'idle',
+  emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+}
 
 /**
  * StudioLife의 출력(단계 진입, 버릇, 터짐)을 무대에서 실행하고 로그 줄을 남긴다.
@@ -109,6 +116,32 @@ export class LifeActions {
     }
   }
 
+  /** 지시로 터뜨린다. 이어받을 사고가 있으면 그것이, 없으면 감정을 쌓은 사건이 원인이다. */
+  release(output: BurstOutput, options: { cause: PhenomenonEvent | null }): void {
+    const member = this.deps.cast.get(output.actorId)
+    if (member === undefined || member.walkedOut) return
+    // "PD의 신호에 PD의 '…'에"처럼 겹치지 않게 지시 이유는 문장에서 뺀다.
+    const top = output.top.filter(({ source }) => source.type !== 'directive')
+    this.performBurst(member, { ...output, top, cause: options.cause ?? output.cause }, SIGNAL_LEAD_IN)
+  }
+
+  /** 쌓인 감정이 없는 터뜨리기: 작은 소음과 머뭇거리는 줄 하나만 남긴다. */
+  fizzle(actorId: string, cause: PhenomenonEvent | null): void {
+    const member = this.deps.cast.get(actorId)
+    if (member === undefined || member.walkedOut) return
+    const position = this.deps.cast.position(member)
+    const [noise] = this.deps.executeAction(member, FIZZLE_ACTION, cause, { silent: true }).events
+    this.deps.addLine({
+      text: `${SIGNAL_LEAD_IN}${fizzleLine(member.def.shortName)}`,
+      leadIn: SIGNAL_LEAD_IN,
+      kind: 'incident',
+      depth: noise.depth,
+      eventId: noise.id,
+      actorId,
+      position,
+    })
+  }
+
   /** 버릇: 포즈, 이동, 기척(강도 0)을 하고 버릇 줄 하나만 남긴다. 줄은 기척의 id를 가진다(L3). */
   private performHabit(member: CastMember, output: HabitOutput): void {
     const { cast } = this.deps
@@ -149,7 +182,7 @@ export class LifeActions {
   }
 
   /** 터짐: 행동을 묵음으로 실행하고 터짐 줄 하나만 남긴다. 줄은 첫 사건의 id를 가진다(L3). */
-  private performBurst(member: CastMember, output: BurstOutput): void {
+  private performBurst(member: CastMember, output: BurstOutput, leadIn = ''): void {
     const { burst, cause, emotion } = output
     const position = this.deps.cast.position(member)
     // 사건이 없을 때의 깊이는 행동 전(광고 경계 포함)에 정한다.
@@ -161,20 +194,23 @@ export class LifeActions {
     const targetName =
       this.performerName(first?.targetId ?? null, member.def.id) ??
       this.performerName(moveTarget.id, member.def.id)
+    const line = burstLine(
+      member.def.shortName,
+      this.recentHabit(member),
+      emotion,
+      burst,
+      targetName,
+      output.intense,
+      output.top,
+      (id) => entityName(id, this.deps.names),
+    )
     this.deps.addLine({
-      text: burstLine(
-        member.def.shortName,
-        this.recentHabit(member),
-        emotion,
-        burst,
-        targetName,
-        output.intense,
-        output.top,
-        (id) => entityName(id, this.deps.names),
-      ),
+      text: `${leadIn}${line}`,
+      leadIn: leadIn === '' ? null : leadIn,
       kind: 'incident',
       depth: first?.depth ?? causeDepth + 1,
       eventId: first?.id ?? null,
+      lastEventId: events.at(-1)?.id ?? null,
       actorId: member.def.id,
       position,
       emotion: emotion.id,

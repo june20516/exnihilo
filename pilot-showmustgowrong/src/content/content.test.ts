@@ -11,7 +11,7 @@ import type { PhenomenonEvent } from '@/sim/phenomena'
 import { COMMON_EMOTIONS } from './types'
 import { COMMON_HABITS } from './commonMind'
 import { LINEUP } from './lineup'
-import { ACTION_ONLY } from '@/test-support/fixtureEffect'
+import { actionOnly } from '@/test-support/fixtureEffect'
 import { TALK_SHOW } from './talkShow'
 import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
 import { validateShow } from './validate'
@@ -43,7 +43,9 @@ function usedPhenomena(): string[] {
       fromTrigger(reaction.trigger)
       fromAction(reaction.action)
     }
-    for (const directive of performer.directives) fromAction(directive.action)
+    for (const directive of performer.directives) {
+      if (directive.effect.kind !== 'release') fromAction(directive.effect.action)
+    }
   }
   for (const member of LINEUP.staff) {
     for (const reaction of member.reactions) {
@@ -119,9 +121,9 @@ describe('토크쇼 콘텐츠', () => {
   })
 
   it('부추기는 행동은 강도 1 이하다', () => {
-    const goads = allPerformers.flatMap((p) => p.directives).filter(({ effect }) => effect.kind === 'goad')
-    for (const { id, action } of goads) {
-      for (const emit of action.emits) expect(emit.intensity, id).toBe(1)
+    for (const { id, effect } of allPerformers.flatMap((performer) => performer.directives)) {
+      if (effect.kind !== 'goad') continue
+      for (const emit of effect.action.emits) expect(emit.intensity, id).toBe(1)
     }
   })
 
@@ -400,9 +402,8 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
     expect(calm).toMatchObject({
       label: '진정하세요',
       expect: '자리에서 숨을 고른다',
-      effect: { kind: 'soothe', emotion: 'irritation' },
+      effect: { kind: 'soothe', emotion: 'irritation', action: { emits: [] } },
     })
-    expect(calm?.action.emits).toEqual([])
   })
 })
 
@@ -433,13 +434,12 @@ describe('토크쇼 장비(Ruling 28)', () => {
         label: '도발',
         expect: '충격 1',
         // 모의 분노 반응은 감정으로 옮겨져 한 번의 분노로는 바로 터지지 않는다. 남은 충돌 반응으로 바디슬램을 끌어낸다.
-        action: {
+        effect: actionOnly({
           pose: 'angry',
           emits: [{ kind: 'impact', intensity: 1, target: { tag: 'athlete' } }],
-        },
-        effect: ACTION_ONLY,
+        }),
       },
-      { id: 'calm', label: '진정', expect: '없음', action: { pose: 'idle', emits: [] }, effect: ACTION_ONLY },
+      { id: 'calm', label: '진정', expect: '없음', effect: actionOnly({ pose: 'idle', emits: [] }) },
     ],
   }
 

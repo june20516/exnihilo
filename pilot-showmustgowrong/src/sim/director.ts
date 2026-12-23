@@ -21,16 +21,14 @@ import type {
   StaffDirectiveDef,
 } from '@/content/types'
 import { nextFloat, type RngState } from '@/kit/rng'
-
-/** 엇나간 터뜨리기가 옮기는 터짐 단계 */
-export type BurstSizeShift = -1 | 0 | 1
+import type { BurstSizeShift } from './life'
 
 export type DirectiveOutcome =
   | {
       kind: 'executed'
-      action: ActionDef
       misfired: boolean
       label: string
+      /** 엇나갔으면 행동이 바뀐 사본 */
       effect: DirectiveEffect
       /** 부추기기는 상대의, 달래기는 자기의 감정에 더할 양(부호 포함). 터뜨리기는 0 */
       amount: number
@@ -107,14 +105,19 @@ function burstSizeShift(kind: DirectiveEffect['kind'], misfire: Misfire): BurstS
   return misfire === 'overdo' ? 1 : -1
 }
 
+/** 엇나가면 부추기기·달래기의 행동이 바뀐다. 터뜨리기는 행동 대신 크기가 바뀐다(burstSizeShift). */
+function misfireEffect(effect: DirectiveEffect, misfire: Misfire): DirectiveEffect {
+  if (misfire === 'none' || effect.kind === 'release') return effect
+  return { ...effect, action: misfireAction(effect.action, misfire) }
+}
+
 function executedOutcome(directive: DirectiveDef, misfire: Misfire): ExecutedDirective {
-  const { action, label, effect } = directive
+  const { label, effect } = directive
   return {
     kind: 'executed',
-    action: misfire === 'none' ? action : misfireAction(action, misfire),
     misfired: misfire !== 'none',
     label,
-    effect,
+    effect: misfireEffect(effect, misfire),
     amount: moodAmount(effect.kind, misfire),
     sizeShift: burstSizeShift(effect.kind, misfire),
   }

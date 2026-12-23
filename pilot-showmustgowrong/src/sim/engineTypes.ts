@@ -126,7 +126,7 @@ export interface LogLine {
   depth: number
   /** 버릇·터짐 줄은 처음 내뿜은 현상의 id다(L3) */
   eventId: number | null
-  /** 묶인 줄이 가진 마지막 사건의 id. 묶이지 않았으면 eventId와 같다. 첫~마지막 id 범위로 강조한다. */
+  /** 이 줄이 가진 마지막 사건의 id. 묶이지 않았고 사건이 하나면 eventId와 같다. 첫~마지막 id 범위로 강조한다. */
   lastEventId: number | null
   /** 이어받은 사고 줄의 앞머리("프리야의 킥킥거림에 이어 "). text는 이 앞머리로 시작한다. 그 밖은 null */
   leadIn: string | null
