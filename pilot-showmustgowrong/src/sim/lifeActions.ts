@@ -127,20 +127,30 @@ export class LifeActions {
     this.performBurst(member, { ...output, top, cause: options.cause ?? output.cause }, SIGNAL_LEAD_IN)
   }
 
-  /** 쌓인 감정이 없는 터뜨리기: 작은 소음과 머뭇거리는 줄 하나만 남긴다. */
+  /** 쌓인 감정이 없는 터뜨리기: 작은 소음을 내며 머뭇거린다. */
   fizzle(actorId: string, cause: PhenomenonEvent | null): void {
     const member = this.deps.cast.get(actorId)
     if (member === undefined || member.walkedOut) return
-    const position = this.deps.cast.position(member)
     const [noise] = this.deps.executeAction(member, FIZZLE_ACTION, cause, { silent: true }).events
+    this.addHesitationLine(member, noise.depth, noise.id)
+  }
+
+  /** 아무것도 움직이지 못한 부추기기·달래기: 머뭇거리는 줄만 남긴다. */
+  hesitate(actorId: string, cause: PhenomenonEvent | null): void {
+    const member = this.deps.cast.get(actorId)
+    if (member === undefined || member.walkedOut) return
+    this.addHesitationLine(member, this.deps.log.linkedCauseDepth(cause?.id ?? null) + 1, null)
+  }
+
+  private addHesitationLine(member: CastMember, depth: number, eventId: number | null): void {
     this.deps.addLine({
       text: `${SIGNAL_LEAD_IN}${fizzleLine(member.def.shortName)}`,
       leadIn: SIGNAL_LEAD_IN,
       kind: 'incident',
-      depth: noise.depth,
-      eventId: noise.id,
-      actorId,
-      position,
+      depth,
+      eventId,
+      actorId: member.def.id,
+      position: this.deps.cast.position(member),
     })
   }
 

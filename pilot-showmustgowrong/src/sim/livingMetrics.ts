@@ -18,7 +18,7 @@ export interface BroadcastMetrics {
   bigBursts: number
   maxBigBurstsPerActor: number
   smallBursts: number
-  /** 큰 터짐마다 2단계 진입부터 터짐까지(몸 초) */
+  /** 저절로 난 큰 터짐마다 2단계 진입부터 터짐까지(몸 초) */
   warningDelaysBodySeconds: number[]
   halted: boolean
   maxChainDepth: number
@@ -113,7 +113,7 @@ export function measureBroadcast({
     bigBursts: big.length,
     maxBigBurstsPerActor: Math.max(0, ...bigPerActor.values()),
     smallBursts: bursts.length - big.length,
-    warningDelaysBodySeconds: big.map(warningDelay),
+    warningDelaysBodySeconds: big.filter((record) => !record.directed).map(warningDelay),
     halted,
     maxChainDepth: summary.maxChainDepth,
     lineCount: lines.length,

@@ -40,8 +40,9 @@ function burst(
   actorId: string,
   size: 'small' | 'big',
   stage2Step: number | null = null,
+  directed = false,
 ): BurstRecord {
-  return { step, actorId, emotion: 'irritation', size, stage2Step }
+  return { step, actorId, emotion: 'irritation', size, stage2Step, directed }
 }
 
 function summary(maxChainDepth: number): BroadcastSummary {
@@ -153,6 +154,13 @@ describe('measureBroadcast', () => {
 
   it('2단계 진입 스텝이 없는 큰 터짐은 기록 오류로 throw한다', () => {
     expect(() => measure({ bursts: [burst(10, 'rex', 'big')], endStep: 20 })).toThrow()
+  })
+
+  it('지시로 난 큰 터짐은 횟수에만 들고 경고 시간에는 들지 않는다', () => {
+    const bursts = [burst(600, 'rex', 'big', 0), burst(700, 'mo', 'big', null, true), burst(800, 'okafor', 'big', 790, true)]
+    const metrics = measure({ bursts, endStep: 900 })
+    expect(metrics.bigBursts).toBe(3)
+    expect(metrics.warningDelaysBodySeconds).toEqual([10])
   })
 
   it('중단 여부와 최대 연쇄 깊이를 그대로 옮긴다', () => {

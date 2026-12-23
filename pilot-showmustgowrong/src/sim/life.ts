@@ -107,6 +107,8 @@ export interface BurstRecord {
   emotion: EmotionId
   size: 'small' | 'big'
   stage2Step: number | null
+  /** 저절로가 아니라 터뜨리기 지시로 났는가. 엇나가 커지면 2단계를 거치지 않고도 크게 터진다 */
+  directed: boolean
 }
 
 /** 감정이 단계에 올라간 기록. 진입 줄은 쿨다운으로 생략될 수 있지만 기록은 모든 진입을 남긴다 */
@@ -275,8 +277,11 @@ export class StudioLife {
     return state.outputs
   }
 
-  addDirective(actorId: string, shift: MoodShift, label: string, step: number): void {
-    this.actors.get(actorId)?.mind.addDirective(shift, label, step)
+  /** 지시로 감정을 바꾸고, 움직였는지 돌려준다. 그 감정이 없는 출연자는 움직이지 않는다. */
+  addDirective(actorId: string, shift: MoodShift, label: string, step: number): boolean {
+    const mind = this.actors.get(actorId)?.mind
+    if (mind === undefined || !mind.emotions.some(({ id }) => id === shift.emotion)) return false
+    return mind.addDirective(shift, label, step)
   }
 
   /**
@@ -295,7 +300,7 @@ export class StudioLife {
     if (size === 'fizzle') return null
     const cause = actor.mind.topEvent(emotion)
     const roll: BurstRoll = { def: this.emotionDef(actor, emotion), size }
-    return { ...this.burstOutput(actorId, actor, roll, step), cause }
+    return { ...this.burstOutput(actorId, actor, roll, step, true), cause }
   }
 
   /** 재정비: 감정·후련함·단계·버릇 시계·응답 대기·쿨다운을 모두 처음으로 돌린다 */
@@ -431,6 +436,7 @@ export class StudioLife {
     actor: Actor,
     { def: emotion, size }: BurstRoll,
     step: number,
+    directed = false,
   ): BurstOutput {
     const burstDef = actor.def.bursts[emotion.id]
     const source = size === 'big' ? burstDef.big : burstDef.small
@@ -448,6 +454,7 @@ export class StudioLife {
       emotion: emotion.id,
       size,
       stage2Step: actor.mind.stage2Since(emotion.id),
+      directed,
     })
     if (size === 'big') {
       actor.mind.catharsis(emotion.id, step)

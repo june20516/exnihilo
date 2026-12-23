@@ -128,7 +128,7 @@ export function stageLine(name: string, recall: HabitDef | null, emotion: Emotio
 /** 지시로 터뜨린 줄의 앞머리 */
 export const SIGNAL_LEAD_IN = 'PD의 신호에 '
 
-/** 쌓인 감정이 없어 터뜨리기가 싱겁게 끝난 줄(앞머리 제외) */
+/** 지시가 아무것도 움직이지 못한 줄(앞머리 제외) */
 export function fizzleLine(name: string): string {
   return `${withSubject(name)} 머뭇거리다 만다`
 }

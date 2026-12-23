@@ -159,12 +159,12 @@ export class Mind {
     }
   }
 
-  /** 지시로 감정을 올리거나(부추기기) 내린다(달래기). 같은 지시를 반복해도 양은 줄지 않는다. */
-  addDirective(shift: MoodShift, label: string, step: number): void {
-    if (shift.amount < 0) {
-      this.lower(shift.emotion, -shift.amount)
-      return
-    }
+  /**
+   * 지시로 감정을 올리거나(부추기기) 내린다(달래기). 같은 지시를 반복해도 양은 줄지 않는다.
+   * 감정이 움직였는지 돌려준다. 쌓인 것이 없으면 달래도 움직이지 않는다.
+   */
+  addDirective(shift: MoodShift, label: string, step: number): boolean {
+    if (shift.amount < 0) return this.lower(shift.emotion, -shift.amount)
     this.addDecaying(
       shift.emotion,
       { type: 'directive', label },
@@ -173,6 +173,7 @@ export class Mind {
       step,
     )
     this.holdEmotion(shift.emotion, step)
+    return true
   }
 
   /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다 */
@@ -262,14 +263,16 @@ export class Mind {
   /**
    * 쌓인 이유를 고르게 덜어 보이는 값을 amount만큼 내린다. 음수 이유를 붙이면 그것이 먼저 풀려
    * 유지 중이던 감정이 되돌아오므로 쌓인 것 자체를 줄인다. 평소 값보다 아래로는 내려가지 않는다.
+   * 덜어낼 것이 있었는지 돌려준다.
    */
-  private lower(emotion: EmotionId, amount: number): void {
+  private lower(emotion: EmotionId, amount: number): boolean {
     const piled = this.reasons
       .filter((reason) => reason.emotion === emotion && reason.amount > 0)
       .reduce((sum, reason) => sum + reason.amount, 0)
-    if (piled === 0) return
+    if (piled === 0) return false
     const excess = this.rawValue(emotion) - (this.value(emotion) - amount)
     this.scalePositive(emotion, Math.max(0, 1 - excess / piled))
+    return true
   }
 
   private scalePositive(emotion: EmotionId, ratio: number): void {

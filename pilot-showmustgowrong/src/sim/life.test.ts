@@ -339,6 +339,7 @@ describe('터짐', () => {
       actorId: 'a',
       emotion: 'irritation',
       stage2Step: 0,
+      directed: false,
     })
   })
 
@@ -496,7 +497,7 @@ describe('지시로 터뜨리기', () => {
     const life = lifeAt(60)
     expect(life.release('a', 'irritation', 0, 10)).toMatchObject({ size: 'small', intense: false })
     expect(irritation(life)).toBeCloseTo(60 * SMALL_BURST_KEEP)
-    expect(life.burstRecords()).toMatchObject([{ step: 10, actorId: 'a', emotion: 'irritation', size: 'small' }])
+    expect(life.burstRecords()).toMatchObject([{ step: 10, actorId: 'a', emotion: 'irritation', size: 'small', directed: true }])
     const cooldown = showSecondsToSteps(SMALL_BURST_COOLDOWN_SHOW_SECONDS, TALK_SHOW)
     const later = run(life, ['a'], TICK_STEPS, cooldown, { nudge: false })
     expect(bursts(later).filter(({ output }) => output.size === 'small')).toEqual([])

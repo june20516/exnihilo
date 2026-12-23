@@ -581,9 +581,12 @@ export class Broadcast {
       this.releaseEmotion(member, effect.emotion, outcome.sizeShift, cause)
       return
     }
-    this.shiftEmotion(member, effect, outcome)
+    const moved = this.shiftEmotion(member, effect, outcome)
     const linePrefix = cause === null ? undefined : this.takeoverPrefix(member, cause)
-    this.executeAction(member, effect.action, cause, { linePrefix })
+    const { events } = this.executeAction(member, effect.action, cause, { linePrefix })
+    // 모든 지시는 감정을 바꾸거나 로그 줄을 남긴다(emotion-control spec 5절)
+    const leftLine = events.length > 0 || effect.action.line !== undefined
+    if (!moved && !leftLine) this.lifeActions.hesitate(member.def.id, cause)
   }
 
   /** 부추기기는 상대의, 달래기는 자기의 감정을 바꾼다. 부추길 상대가 무대에 없으면 행동만 남는다. */
@@ -591,12 +594,12 @@ export class Broadcast {
     member: CastMember,
     effect: Exclude<DirectiveEffect, { kind: 'release' }>,
     { amount, label }: ExecutedDirective,
-  ): void {
+  ): boolean {
     const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
     const targetId =
       effect.kind === 'goad' ? this.locator.resolveTarget(effect.target, emitter, null).id : emitter.id
-    if (targetId === null) return
-    this.life.addDirective(targetId, { emotion: effect.emotion, amount }, label, this.stepCount)
+    if (targetId === null) return false
+    return this.life.addDirective(targetId, { emotion: effect.emotion, amount }, label, this.stepCount)
   }
 
   /** 쌓인 감정을 지금 터뜨린다. 쌓인 것이 없으면 싱겁게 끝난다. */

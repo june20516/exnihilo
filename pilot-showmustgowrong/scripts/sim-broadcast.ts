@@ -2,17 +2,19 @@
  * 무입력 살아 있는 스튜디오 기계 검증(living spec 7.1, plan A Task 10, Plan B1 spec 2.4·4).
  *
  * - `npm run sim`: 플레이어 입력 없이 자동 PD(일어난 일을 따라 카메라를 돌림)만 카메라를 바꾸는 방송으로 시드 1~50 ×
- *   라인업 2개(기본, 준 라인업)를 끝까지 돌려 라인업별 시드 표와 게이트 결과를 출력한다. 렉스 주목 욕구 게이트는
- *   기본 라인업에만 걸고 준 라인업은 비율만 출력한다. 이어서 고정 와이드(카메라를 바꾸지 않음) 방송을 참고로 출력한다
- *   (게이트 없음, 종료 코드에 영향 없음). 실패한 게이트가 있으면 종료 코드 1.
- * - `npm run sim -- --fixed`: 고정 와이드 방송만 돌리고 living spec 7.1 게이트를 건다(렉스 게이트는 비율만 출력).
+ *   라인업 2개(기본, 준 라인업)를 끝까지 돌려 라인업별 시드 표와 기준 비교를 출력한다. 이어서 고정 와이드(카메라를 바꾸지 않음) 방송을 참고로 출력한다
+ *   (종료 코드에 영향 없음). 로그 공백이 기준을 넘으면 종료 코드 1.
+ *   종료 코드를 정하는 것은 오류와 로그 공백뿐이고 나머지 기준은 "기록"이다. 아무것도 누르지 않는 방송은 실제
+ *   플레이가 아니므로 균형의 기준으로 쓰지 않는다(emotion-control spec 6절).
+ * - `npm run sim -- --styles`: 플레이 방식 6가지(src/sim/playStyles.ts)를 시드 12개로 돌려 견준다.
+ * - `npm run sim -- --fixed`: 고정 와이드 방송만 돌리고 같은 기준으로 본다.
  * - `npm run sim -- --log <seed> [june]`(june은 인자 어디에 있어도 된다): 그 자동 PD 방송의 전체 로그를 극 중 시각, 줄 종류, ×N과 함께 출력한다.
  *   `--fixed`와 함께 쓰면 고정 와이드 방송의 로그다.
  * - `npm run sim -- --tune <파일.json>`: 조정 패널의 "바뀐 값 복사" JSON으로 돌린다(--log, --fixed와 함께 쓸 수 있다).
  *   쓰지 못한 조정값이 있으면 목록을 출력하고 종료 코드 2로 끝난다.
  *
- * 검증은 라인업 × 카메라 방식마다 자식 프로세스(내부 인자 `--job <라인업 번호>:<방식>`)로 나눠 동시에 돌리고, 출력과
- * 게이트 판정은 부모가 정해진 순서로 한다.
+ * 검증은 자식 프로세스 4개(내부 인자 `--job <라인업 번호>:<방식>` 또는 `--job styles:<조각 번호>`)로 나눠 동시에
+ * 돌리고, 출력과 판정은 부모가 정해진 순서로 한다.
  *
  * 조정값은 앱 모듈을 불러올 때 한 번 풀리므로, 앱 모듈은 조정값을 globalThis에 둔 뒤 동적 import한다.
  */
@@ -22,6 +24,7 @@ import { fileURLToPath } from 'node:url'
 import type { Lineup } from '@/content/lineup'
 import type { LogLine } from '@/sim/engine'
 import type { BroadcastMetrics } from '@/sim/livingMetrics'
+import type { PlayStyle } from '@/sim/playStyles'
 
 const TUNE_EXIT_CODE = 2
 
@@ -73,22 +76,21 @@ const { TALK_SHOW } = await import('@/content/talkShow')
 const { Broadcast } = await import('@/sim/engine')
 const { AUTO_DIRECTOR_INTERVAL_STEPS, AutoDirector } = await import('@/sim/autoDirector')
 const { evaluateGates, measureFinishedBroadcast } = await import('@/sim/livingMetrics')
+const { PLAY_STYLES } = await import('@/sim/playStyles')
 
-/** 렉스 게이트 이름(livingMetrics). 기본 라인업 자동 PD 방송에만 건다 */
-const REX_GATE_NAME = '렉스 주목 욕구'
+/** 고장으로 보는 기준(livingMetrics의 이름). 나머지 기준은 기록만 한다 */
+const REQUIRED_GATE_NAME = '로그 공백'
 
 const SEEDS = Array.from({ length: 50 }, (_, index) => index + 1)
 
 interface NamedLineup {
   name: string
   lineup: Lineup
-  /** 렉스 주목 욕구 게이트를 거나(spec Plan B1 4: 기본 라인업만). 아니면 비율만 출력한다 */
-  rexGate: boolean
 }
 
 const LINEUPS: readonly NamedLineup[] = [
-  { name: '기본 라인업(렉스, 프리야, 오카포, 모)', lineup: LINEUP, rexGate: true },
-  { name: '준 라인업(렉스, 프리야, 오카포, 준)', lineup: JUNE_LINEUP, rexGate: false },
+  { name: '기본 라인업(렉스, 프리야, 오카포, 모)', lineup: LINEUP },
+  { name: '준 라인업(렉스, 프리야, 오카포, 준)', lineup: JUNE_LINEUP },
 ]
 
 /** auto: 자동 PD가 카메라를 돌린다. fixed: 카메라를 바꾸지 않는다(방송 시작 송출인 와이드 고정) */
@@ -159,9 +161,46 @@ interface LineupResult {
   runs: BroadcastMetrics[]
 }
 
-/** 자식 프로세스: 라인업 하나를 한 카메라 방식으로 모든 시드에 돌려 결과를 부모에게 보낸다 */
+const STYLE_SEEDS = SEEDS.slice(0, 12)
+const STYLE_PROCESSES = 4
+
+interface StyleRun {
+  styleId: string
+  averageViewers: number
+  peakViewers: number
+  metrics: BroadcastMetrics
+}
+
+async function runStyle(style: PlayStyle, seed: number): Promise<StyleRun> {
+  const broadcast = await Broadcast.create({ show: TALK_SHOW, ...LINEUP, seed })
+  try {
+    const decide = style.start(LINEUP, seed)
+    while (broadcast.phase === 'live') broadcast.step(decide(broadcast.view()))
+    const { averageViewers, peakViewers } = broadcast.summary()
+    const metrics = measureFinishedBroadcast(broadcast, LINEUP.performers)
+    return { styleId: style.id, averageViewers, peakViewers, metrics }
+  } finally {
+    broadcast.dispose()
+  }
+}
+
+/** 방식 × 시드를 조각 수만큼 번갈아 나눠 한 조각을 돌린다 */
+async function runStyleShard(shard: number): Promise<StyleRun[]> {
+  const plays = PLAY_STYLES.flatMap((style) => STYLE_SEEDS.map((seed) => ({ style, seed })))
+  const runs: StyleRun[] = []
+  for (const [index, { style, seed }] of plays.entries()) {
+    if (index % STYLE_PROCESSES === shard) runs.push(await runStyle(style, seed))
+  }
+  return runs
+}
+
+/** 자식 프로세스: 조각 하나를 돌려 결과를 부모에게 보낸다 */
 async function runJob(job: string): Promise<void> {
   const [lineupIndex, mode] = job.split(':')
+  if (lineupIndex === 'styles') {
+    process.send?.(await runStyleShard(Number(mode)))
+    return
+  }
   const { lineup } = LINEUPS[Number(lineupIndex)]
   const runs: BroadcastMetrics[] = []
   for (const seed of SEEDS) runs.push((await runNoInput(lineup, seed, mode as CameraMode)).metrics)
@@ -169,15 +208,15 @@ async function runJob(job: string): Promise<void> {
 }
 
 /** 자식 프로세스 하나로 조각을 돌린다. 결과 없이 끝나거나 실패하면 reject한다 */
-function forkJob(job: string): Promise<BroadcastMetrics[]> {
+function forkJob<Run>(job: string): Promise<Run[]> {
   return new Promise((resolve, reject) => {
     // tsx 로더(execArgv)와 tsconfig(환경 변수)는 fork가 물려준다. 조정값 파일(--tune)도 그대로 넘긴다.
     const child = fork(fileURLToPath(import.meta.url), [...cliArgs, '--job', job], {
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
     })
-    let runs: BroadcastMetrics[] | null = null
+    let runs: Run[] | null = null
     child.on('message', (message) => {
-      runs = message as BroadcastMetrics[]
+      runs = message as Run[]
     })
     child.on('error', reject)
     child.on('close', (code) => {
@@ -190,7 +229,7 @@ function forkJob(job: string): Promise<BroadcastMetrics[]> {
 /** 라인업마다 프로세스 하나로 동시에 돌린다. 결과 순서는 LINEUPS 순서다 */
 function runLineups(mode: CameraMode): Promise<LineupResult[]> {
   return Promise.all(
-    LINEUPS.map(async ({ name }, index) => ({ name, runs: await forkJob(`${index}:${mode}`) })),
+    LINEUPS.map(async ({ name }, index) => ({ name, runs: await forkJob<BroadcastMetrics>(`${index}:${mode}`) })),
   )
 }
 
@@ -204,36 +243,38 @@ function printLineupTable(title: string, runs: readonly BroadcastMetrics[]): voi
   )
 }
 
-/** 게이트를 출력하고 실패한 게이트가 있었는지 돌려준다. rexGate가 아니면 렉스 게이트는 비율만 참고로 출력한다 */
-function printGates(runs: readonly BroadcastMetrics[], rexGate: boolean): boolean {
-  let failed = false
+/** 로그 공백을 판정해 출력하고, 넘었는지 돌려준다 */
+function printRequiredGate(runs: readonly BroadcastMetrics[]): boolean {
+  const gate = evaluateGates(runs).find(({ name }) => name === REQUIRED_GATE_NAME)
+  if (gate === undefined) throw new Error(`기준이 없습니다: ${REQUIRED_GATE_NAME}`)
+  console.log(`${gate.pass ? 'PASS' : 'FAIL'} ${gate.name}: ${gate.detail}`)
+  return !gate.pass
+}
+
+/** 로그 공백을 판정하고 나머지 기준은 기록으로 출력한다. 로그 공백을 넘었는지 돌려준다 */
+function printGates(runs: readonly BroadcastMetrics[]): boolean {
+  const failed = printRequiredGate(runs)
   for (const gate of evaluateGates(runs)) {
-    if (gate.name === REX_GATE_NAME && !rexGate) {
-      console.log(`참고 ${gate.name}: ${gate.detail}`)
-      continue
-    }
-    console.log(`${gate.pass ? 'PASS' : 'FAIL'} ${gate.name}: ${gate.detail}`)
-    if (!gate.pass) failed = true
+    if (gate.name === REQUIRED_GATE_NAME) continue
+    console.log(`기록 ${gate.name}: ${gate.detail}`)
   }
   return failed
 }
 
-/** 기본(자동 PD에 게이트, 고정 와이드는 참고) 또는 --fixed(고정 와이드에 게이트) */
-async function verifyAll(gatedMode: CameraMode): Promise<void> {
+/** 기본(자동 PD를 판정, 고정 와이드는 참고) 또는 --fixed(고정 와이드를 판정) */
+async function verifyAll(checkedMode: CameraMode): Promise<void> {
   let failed = false
   // 라인업 2개 × 카메라 방식 2개 = 최대 4개 프로세스
-  const [gated, reference] = await Promise.all([
-    runLineups(gatedMode),
-    gatedMode === 'auto' ? runLineups('fixed') : [],
+  const [checked, reference] = await Promise.all([
+    runLineups(checkedMode),
+    checkedMode === 'auto' ? runLineups('fixed') : [],
   ])
-  gated.forEach(({ name, runs }, index) => {
-    printLineupTable(`${name}, 시드 ${SEEDS.length}개 무입력 ${MODE_LABELS[gatedMode]}`, runs)
-    // 렉스 게이트의 목표 방송은 자동 PD 기본 라인업이다(spec Plan B1 4). 고정 와이드는 비율만 출력한다
-    const rexGate = gatedMode === 'auto' && LINEUPS[index].rexGate
-    if (printGates(runs, rexGate)) failed = true
-  })
-  if (gatedMode === 'auto') {
-    console.log('\n#### 참고: 고정 와이드(게이트 없음, 종료 코드에 영향 없음) ####')
+  for (const { name, runs } of checked) {
+    printLineupTable(`${name}, 시드 ${SEEDS.length}개 무입력 ${MODE_LABELS[checkedMode]}`, runs)
+    if (printGates(runs)) failed = true
+  }
+  if (checkedMode === 'auto') {
+    console.log('\n#### 참고: 고정 와이드(종료 코드에 영향 없음) ####')
     for (const { name, runs } of reference) {
       printLineupTable(`참고: ${name}, 시드 ${SEEDS.length}개 무입력 고정 와이드`, runs)
       for (const gate of evaluateGates(runs)) {
@@ -241,10 +282,36 @@ async function verifyAll(gatedMode: CameraMode): Promise<void> {
       }
     }
   }
-  if (failed) {
-    console.error('\n실패한 게이트가 있습니다.')
-    process.exitCode = 1
+  if (failed) reportFailure()
+}
+
+function reportFailure(): void {
+  console.error(`\n${REQUIRED_GATE_NAME} 기준을 넘은 방송이 있습니다.`)
+  process.exitCode = 1
+}
+
+/** 플레이 방식끼리 견주는 표. 균형은 기록만 하고 로그 공백만 판정한다 */
+async function compareStyles(): Promise<void> {
+  const shards = Array.from({ length: STYLE_PROCESSES }, (_, shard) => forkJob<StyleRun>(`styles:${shard}`))
+  const runs = (await Promise.all(shards)).flat()
+  console.log(`\n== 플레이 방식 비교, 기본 라인업, 시드 ${STYLE_SEEDS.length}개 평균(시청자는 천 명) ==`)
+  console.log(formatRow(['평균', '최고', '큰 터짐', '작은 터짐', '깊이', '중단', '공백(s)']) + ' | 방식')
+  for (const { id, label } of PLAY_STYLES) {
+    const played = runs.filter(({ styleId }) => styleId === id)
+    const metrics = played.map((run) => run.metrics)
+    console.log(
+      formatRow([
+        average(played.map((run) => run.averageViewers)).toFixed(1),
+        average(played.map((run) => run.peakViewers)).toFixed(1),
+        average(metrics.map((run) => run.bigBursts)).toFixed(1),
+        average(metrics.map((run) => run.smallBursts)).toFixed(1),
+        average(metrics.map((run) => run.maxChainDepth)).toFixed(1),
+        `${metrics.filter((run) => run.halted).length}/${metrics.length}`,
+        Math.max(...metrics.map((run) => run.maxGapRealSeconds)).toFixed(2),
+      ]) + ` | ${label}`,
+    )
   }
+  if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
 }
 
 function formatLogLine(line: LogLine): string {
@@ -275,4 +342,5 @@ const logArgs = parseLogArgs(cliArgs)
 const jobIndex = cliArgs.indexOf('--job')
 if (jobIndex >= 0) await runJob(cliArgs[jobIndex + 1])
 else if (logArgs) await printLog(logArgs.seed, logArgs.june, cameraMode)
+else if (cliArgs.includes('--styles')) await compareStyles()
 else await verifyAll(cameraMode)
