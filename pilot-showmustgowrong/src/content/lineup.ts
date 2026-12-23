@@ -31,12 +31,7 @@ const REX: PerformerDef = {
   tags: ['host'],
   misfire: 'overdo',
   mind: REX_MIND,
-  reactions: [
-    {
-      trigger: { kind: 'corner', tag: 'host' },
-      action: { pose: 'idle', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
-    },
-  ],
+  reactions: [],
   directives: [
     {
       id: 'stepUp',
@@ -121,12 +116,7 @@ const OKAFOR: PerformerDef = {
   tags: ['guest'],
   misfire: 'awkward',
   mind: OKAFOR_MIND,
-  reactions: [
-    {
-      trigger: { kind: 'corner', tag: 'guest' },
-      action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'host' } }] },
-    },
-  ],
+  reactions: [],
   directives: [
     {
       id: 'rebut',
@@ -174,10 +164,6 @@ const MO: PerformerDef = {
     {
       trigger: { kind: 'impact', min: 1, scope: 'targetsSelf' },
       action: BODY_SLAM,
-    },
-    {
-      trigger: { kind: 'corner', tag: 'athlete' },
-      action: { pose: 'idle', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
     },
   ],
   directives: [

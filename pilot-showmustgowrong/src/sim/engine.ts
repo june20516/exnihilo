@@ -293,7 +293,8 @@ export class Broadcast {
     })
     // 클로즈업이 시작 대상을 보게 한 뒤 처음부터 화면에 있던 출연자를 다시 센다.
     const starters = this.cast.active().map((member) => member.def)
-    this.rig.startTracking(starters, setup.show.corners[0].startTag)
+    const { start } = setup.show.corners[0]
+    this.rig.startTracking(starters, start.by === 'performer' ? start.tag : null)
     this.updateCameraRig()
     for (const member of this.cast.active()) {
       member.wasOnAir = this.isOnAir(this.cast.position(member))
@@ -799,13 +800,13 @@ export class Broadcast {
     const corner = this.setup.show.corners[this.cornersStarted]
     if (corner === undefined) return
     this.cornersStarted += 1
+    const { start } = corner
+    if (start.by === 'audience') {
+      this.emitAll({ id: AUDIENCE_ID, position: this.locator.audiencePosition() }, start.emits, null)
+      return
+    }
     for (const member of this.cast.active()) {
-      if (!member.def.tags.includes(corner.startTag)) continue
-      const reaction = member.def.reactions.find(
-        ({ trigger }) => trigger.kind === 'corner' && trigger.tag === corner.startTag,
-      )
-      if (reaction === undefined || !this.rollChance(reaction.chance)) continue
-      this.executeAction(member, reaction.action, null)
+      if (member.def.tags.includes(start.tag)) this.executeAction(member, start.action, null)
     }
   }
 

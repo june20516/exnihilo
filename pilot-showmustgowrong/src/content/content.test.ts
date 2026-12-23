@@ -35,7 +35,7 @@ function usedPhenomena(): string[] {
     for (const emit of action.emits) kinds.push(emit.kind)
   }
   const fromTrigger = (trigger: Trigger) => {
-    if (trigger.kind !== 'corner') kinds.push(trigger.kind)
+    kinds.push(trigger.kind)
   }
   for (const performer of allPerformers) {
     for (const reaction of performer.reactions) {
@@ -108,7 +108,9 @@ describe('토크쇼 콘텐츠', () => {
   it('무대 출연자는 home spot 수와 같고, 코너 시작 태그마다 그 태그의 무대 출연자가 있다', () => {
     expect(LINEUP.performers).toHaveLength(TALK_SHOW.homeSpots.length)
     const stageTags = new Set(LINEUP.performers.flatMap((performer) => performer.tags))
-    for (const corner of TALK_SHOW.corners) expect(stageTags).toContain(corner.startTag)
+    for (const { id, start } of TALK_SHOW.corners) {
+      if (start.by === 'performer') expect(stageTags, id).toContain(start.tag)
+    }
   })
 
   it('스태프의 기준 방향 지시 설명은 성향 문구처럼 기준 방향(추적 중이면 대상)으로 쓴다', () => {
@@ -261,15 +263,14 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
     const triggers = (id: string) =>
       performerById(id).reactions.map((reaction) => JSON.stringify(reaction.trigger))
     const t = (trigger: Trigger) => JSON.stringify(trigger)
-    expect(triggers('rex')).toEqual([t({ kind: 'corner', tag: 'host' })])
+    expect(triggers('rex')).toEqual([])
     expect(triggers('priya')).toEqual([
       t({ kind: 'laughter', min: 1, scope: 'perceived' }),
       t({ kind: 'noise', min: 3, scope: 'perceived' }),
     ])
-    expect(triggers('okafor')).toEqual([t({ kind: 'corner', tag: 'guest' })])
+    expect(triggers('okafor')).toEqual([])
     expect(triggers('mo')).toEqual([
       t({ kind: 'impact', min: 1, scope: 'targetsSelf' }),
-      t({ kind: 'corner', tag: 'athlete' }),
     ])
     expect(triggers('june')).toEqual([t({ kind: 'noise', min: 3, scope: 'perceived' })])
   })

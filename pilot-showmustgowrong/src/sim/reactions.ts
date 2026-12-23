@@ -43,7 +43,7 @@ export class CooldownTable {
 type EventTrigger = Extract<Trigger, { scope: 'perceived' | 'targetsSelf' }>
 
 function isEventTrigger(trigger: Trigger): trigger is EventTrigger {
-  return trigger.kind !== 'gaze' && trigger.kind !== 'corner'
+  return trigger.kind !== 'gaze'
 }
 
 /**
@@ -100,7 +100,7 @@ function pickCandidate(
 
 /**
  * 이번에 생긴 이벤트들을 보고 누가 어떤 반응을 할지 계획한다.
- * gaze와 corner 트리거는 엔진이 직접 처리하므로 여기서는 무시한다.
+ * gaze 트리거는 엔진이 직접 처리하므로 여기서는 무시한다.
  */
 export function resolveReactions(
   events: PhenomenonEvent[],

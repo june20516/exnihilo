@@ -8,6 +8,7 @@ import {
 import { COMMON_EMOTION_DEFS } from '@/content/emotions'
 import { TALK_SHOW } from '@/content/talkShow'
 import type {
+  ActionDef,
   BurstAction,
   BurstDef,
   DirectiveDef,
@@ -16,6 +17,7 @@ import type {
   PerformerDef,
   ReactionDef,
   SensitivityDef,
+  ShowDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
 import { describeRootEvent, withSubject } from './describe'
@@ -165,8 +167,19 @@ const MO = performer('mo', '모', { tags: ['guest'], mind: mind() })
 /** mind 없는 출연자 */
 const PRIYA = performer('priya', '프리야', { tags: ['guest'], reactions: [STARTLED_BY_SWEARING] })
 
+/** 생활만 보려고 코너가 아무 현상도 내지 않게 한 토크쇼 */
+function quietCorners(show: ShowDef): ShowDef {
+  const [first, second, third] = show.corners.map((corner) => ({
+    ...corner,
+    start: { by: 'audience' as const, emits: [] },
+  }))
+  return { ...show, corners: [first, second, third] }
+}
+
+const QUIET_SHOW = quietCorners(TALK_SHOW)
+
 const setup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup => ({
-  show: TALK_SHOW,
+  show: QUIET_SHOW,
   performers: [REX, MO, PRIYA],
   bench: [],
   staff: [],
@@ -455,16 +468,15 @@ describe('생활 연결: 단계와 터짐', () => {
 describe('로그 묶기', () => {
   it('같은 문장이라도 줄 종류가 다르면 묶지 않는다', async () => {
     // 코너 반응의 행동 줄(incident)과 버릇 줄(habit)이 같은 문장으로 연달아 나온다
-    const pickNoseOnCue: ReactionDef = {
-      trigger: { kind: 'corner', tag: 'host' },
-      action: { pose: 'idle', emits: [], line: '렉스가 코를 판다' },
-    }
+    const pickNoseOnCue: ActionDef = { pose: 'idle', emits: [], line: '렉스가 코를 판다' }
+    const [opening, ...rest] = QUIET_SHOW.corners
+    const start = { by: 'performer', tag: 'host', action: pickNoseOnCue } as const
+    const show: ShowDef = { ...QUIET_SHOW, corners: [{ ...opening, start }, ...rest] }
     const rex = performer('rex', '렉스', {
       tags: ['host'],
-      reactions: [pickNoseOnCue],
       mind: mind({ sensitivities: [], habits: [NOSE_PICK] }),
     })
-    const broadcast = await open(setup({ performers: [rex] }))
+    const broadcast = await open(setup({ show, performers: [rex] }))
     const recorder = new LineRecorder()
     run(broadcast, seconds(5) - 2, recorder)
 
@@ -808,7 +820,7 @@ describe('결정론', () => {
     const rex = performer('rex', '렉스', { tags: ['host'], reactions: [flinch] })
     const quietMind = mind({ bursts: burstsOf({ small: QUIET_BURST, big: QUIET_BURST }) })
     const nearAudience = {
-      ...TALK_SHOW,
+      ...QUIET_SHOW,
       homeSpots: [
         { x: 3.5, z: 4 },
         { x: 6, z: 4 },

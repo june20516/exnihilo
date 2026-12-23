@@ -20,6 +20,7 @@ import { TALK_SHOW } from '@/content/talkShow'
 import type {
   ActionDef,
   CameraDef,
+  CornerDef,
   DirectiveDef,
   EquipmentDef,
   PerformerDef,
@@ -46,6 +47,31 @@ const camera = (overrides: Partial<CameraDef> & { id: string }): CameraDef => ({
   ...overrides,
 })
 
+const QUIET_ACTION: ActionDef = { pose: 'idle', emits: [] }
+const noiseAction = (intensity: 1 | 2): ActionDef => ({
+  pose: intensity === 1 ? 'idle' : 'angry',
+  emits: [{ kind: 'noise', intensity, target: 'none' }],
+})
+
+/** 여는 출연자가 아무 현상도 내지 않는 코너 */
+const quietCorner = (id: string, tag: string): CornerDef => ({
+  id,
+  label: id,
+  startSummary: '시작',
+  effectSummary: null,
+  start: { by: 'performer', tag, action: QUIET_ACTION },
+})
+
+/** 여는 태그마다 코너 시작 행동을 바꾼 쇼. 적지 않은 태그는 조용히 시작한다 */
+function withCornerActions(show: ShowDef, actions: Record<string, ActionDef>): ShowDef {
+  const [first, second, third] = show.corners.map((corner) => {
+    if (corner.start.by === 'audience') return corner
+    const action = actions[corner.start.tag] ?? QUIET_ACTION
+    return { ...corner, start: { ...corner.start, action } }
+  })
+  return { ...show, corners: [first, second, third] }
+}
+
 const SHOW: ShowDef = {
   id: 'test',
   name: '테스트 쇼',
@@ -54,9 +80,9 @@ const SHOW: ShowDef = {
   startTime: { hour: 21, minute: 0 },
   traits: [],
   corners: [
-    { label: '오프닝', startTag: 'host' },
-    { label: '토크', startTag: 'guest' },
-    { label: '게임', startTag: 'host' },
+    quietCorner('first', 'host'),
+    quietCorner('second', 'guest'),
+    quietCorner('third', 'host'),
   ],
   cameras: [
     // 앞쪽에서 무대(z 4 줄) 전체를 잡고 관객석 중앙(1.5, 4)은 잡지 않는다
@@ -135,12 +161,6 @@ const reaction = (trigger: ReactionDef['trigger'], action: ActionDef): ReactionD
   action,
 })
 
-const cornerNoise = (tag: string): ReactionDef =>
-  reaction(
-    { kind: 'corner', tag },
-    { pose: 'idle', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
-  )
-
 const REX = performer({
   id: 'rex',
   name: '렉스 캘러웨이',
@@ -149,7 +169,6 @@ const REX = performer({
   tolerance: 'normal',
   misfire: 'overdo',
   tags: ['host'],
-  reactions: [cornerNoise('host')],
   directives: [CALM, SHOUT],
 })
 
@@ -160,7 +179,6 @@ const MO = performer({
   weight: 'heavy',
   tags: ['guest'],
   reactions: [
-    cornerNoise('guest'),
     reaction(
       { kind: 'anger', min: 1, scope: 'perceived' },
       {
@@ -204,8 +222,12 @@ const LIGHT: EquipmentDef = {
   darknessZone: { x: 8, z: 4, radius: 2 },
 }
 
-const setup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup => ({
-  show: SHOW,
+/** 진행자와 게스트가 코너를 소음 1로 여는 방송. 진행자의 시작 행동은 hostAction으로 바꾼다 */
+const setup = (
+  { show = SHOW, ...overrides }: Partial<BroadcastSetup> = {},
+  hostAction: ActionDef = noiseAction(1),
+): BroadcastSetup => ({
+  show: withCornerActions(show, { host: hostAction, guest: noiseAction(1) }),
   performers: [REX, MO],
   bench: [JUNE],
   staff: [CAMERA_OPERATOR],
@@ -215,8 +237,8 @@ const setup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup => ({
 })
 
 /** 반응이 하나도 없는 조용한 무대 */
-const quietSetup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup =>
-  setup({
+const quietSetup = ({ show = SHOW, ...overrides }: Partial<BroadcastSetup> = {}): BroadcastSetup => ({
+  ...setup({
     performers: [
       performer({ id: 'rex', shortName: '렉스', tags: ['host'] }),
       performer({ id: 'mo', shortName: '모', tags: ['guest'] }),
@@ -224,7 +246,9 @@ const quietSetup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup =>
     staff: [],
     equipment: [],
     ...overrides,
-  })
+  }),
+  show,
+})
 
 const opened: Broadcast[] = []
 
@@ -465,7 +489,7 @@ describe('입력 검증(Ruling 20)', () => {
 })
 
 describe('코너', () => {
-  it('코너 시작 스텝에 startTag 출연자의 corner 반응이 실행되어 로그가 한 줄 생긴다', async () => {
+  it('코너 시작 스텝에 여는 태그의 출연자가 시작 행동을 해 로그가 한 줄 생긴다', async () => {
     const broadcast = await open(setup())
     broadcast.step([])
     expect(broadcast.view().log).toEqual([
@@ -482,6 +506,33 @@ describe('코너', () => {
     expect(view.log.filter((line) => line.step === CORNER_STEPS)).toEqual([
       expect.objectContaining({ text: '모 쪽에서 소리가 난다', depth: 1 }),
     ])
+  })
+})
+
+describe('코너를 여는 쪽', () => {
+  const showStartingWith = (start: CornerDef['start']): ShowDef => ({
+    ...SHOW,
+    corners: [{ ...SHOW.corners[0], start }, SHOW.corners[1], SHOW.corners[2]],
+  })
+
+  it('관객이 여는 코너는 관객석에서 사건을 낸다', async () => {
+    const show = showStartingWith({
+      by: 'audience',
+      emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+    })
+    const broadcast = await open(quietSetup({ show }))
+    broadcast.step([])
+    expect(broadcast.events()).toEqual([
+      expect.objectContaining({ kind: 'noise', intensity: 1, sourceId: 'audience', x: 1.5, z: 4 }),
+    ])
+  })
+
+  it('여는 태그의 출연자가 없으면 시작 행동 없이 코너가 진행된다', async () => {
+    const show = showStartingWith({ by: 'performer', tag: 'absent', action: noiseAction(1) })
+    const broadcast = await open(quietSetup({ show }))
+    broadcast.step([])
+    expect(broadcast.events()).toEqual([])
+    expect(broadcast.view().cornerIndex).toBe(0)
   })
 })
 
@@ -923,14 +974,8 @@ describe('반응과 시선', () => {
     const shouter = performer({
       id: 'rex',
       tags: ['host'],
-      reactions: [
-        reaction(
-          { kind: 'corner', tag: 'host' },
-          { pose: 'angry', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
-        ),
-      ],
     })
-    const broadcast = await open(setup({ performers: [shouter, MO], equipment: [] }))
+    const broadcast = await open(setup({ performers: [shouter, MO], equipment: [] }, noiseAction(2)))
     run(broadcast, 2)
     expect(broadcast.view().cameraAngles.close).not.toBe(0)
     expect(broadcast.view().log.map((line) => line.text)).toContain(
@@ -984,7 +1029,7 @@ describe('반응과 시선', () => {
    * 지시가 연쇄의 뿌리가 되지 않는다.
    */
   const shoutSetup = () =>
-    setup({ performers: [{ ...REX, reactions: [] }, MO], staff: [], equipment: [] })
+    setup({ performers: [REX, MO], staff: [], equipment: [] }, QUIET_ACTION)
 
   it('반응은 다음 스텝에 한 단계씩 전파되고 longestChain이 그 연쇄를 돌려준다', async () => {
     const broadcast = await open(shoutSetup())
@@ -1317,7 +1362,7 @@ describe('클로즈업 추적과 스태프 복구', () => {
     expect(broadcast.inputLog()).toEqual([{ step: 0, input: track('mo') }])
   })
 
-  it('대상이 이탈하면 startTag가 아니라 존재감이 가장 높은 남은 출연자로, 모두 이탈하면 null로 바뀐다(R11)', async () => {
+  it('대상이 이탈하면 여는 태그가 아니라 존재감이 가장 높은 남은 출연자로, 모두 이탈하면 null로 바뀐다(R11)', async () => {
     // ann도 host 태그지만 재선택은 존재감 규칙만 쓰므로 bo(존재감 3)가 먼저다.
     const performers = [
       lowPerformer('rex', 1, ['host']),
@@ -1372,15 +1417,9 @@ describe('클로즈업 추적과 스태프 복구', () => {
     const shouter = performer({
       id: 'rex',
       tags: ['host'],
-      reactions: [
-        reaction(
-          { kind: 'corner', tag: 'host' },
-          { pose: 'angry', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
-        ),
-      ],
     })
     const broadcast = await open(
-      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [] }),
+      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [] }, noiseAction(2)),
     )
     const modes = new Set<string>()
     const texts = new Set<string>()
@@ -1413,16 +1452,10 @@ describe('클로즈업 추적과 스태프 복구', () => {
       id: 'rex',
       shortName: '렉스',
       tags: ['host'],
-      reactions: [
-        reaction(
-          { kind: 'corner', tag: 'host' },
-          { pose: 'angry', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
-        ),
-      ],
       directives: [CALM, SHOUT],
     })
     const replaySetup = () =>
-      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [], seed: 11 })
+      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [], seed: 11 }, noiseAction(2))
     const INPUTS = new Map<number, BroadcastInput[]>([
       [5, [{ type: 'switch', cameraId: 'close' }]],
       [10, [track('mo')]],
@@ -1506,15 +1539,9 @@ describe('클로즈업 추적과 스태프 복구', () => {
     const shouter = performer({
       id: 'rex',
       tags: ['host'],
-      reactions: [
-        reaction(
-          { kind: 'corner', tag: 'host' },
-          { pose: 'angry', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
-        ),
-      ],
     })
     const broadcast = await open(
-      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [] }),
+      setup({ show: TRACKING_SHOW, performers: [shouter, MO], equipment: [] }, noiseAction(2)),
     )
     run(broadcast, 2)
     expect(broadcast.view().staff[0].mode).toBe('startled')
@@ -1528,14 +1555,8 @@ describe('클로즈업 추적과 스태프 복구', () => {
     const shouter = performer({
       id: 'rex',
       tags: ['host'],
-      reactions: [
-        reaction(
-          { kind: 'corner', tag: 'host' },
-          { pose: 'angry', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
-        ),
-      ],
     })
-    const broadcast = await open(setup({ performers: [shouter, MO], equipment: [] }))
+    const broadcast = await open(setup({ performers: [shouter, MO], equipment: [] }, noiseAction(2)))
     run(broadcast, 2)
     expect(broadcast.view().staff[0].mode).toBe('startled')
 
@@ -1547,7 +1568,7 @@ describe('클로즈업 추적과 스태프 복구', () => {
   it("'가장 가까운 출연자' 지시를 받았는데 남은 출연자가 없으면 놀람을 끝내고 기준 방향으로 돌아온다", async () => {
     const performers = [lowPerformer('rex', 1, ['host']), lowPerformer('mo', 1)]
     const broadcast = await open(
-      setup({ performers, staff: [operatorWith(['nearestPerformer'])], equipment: [] }),
+      setup({ performers, staff: [operatorWith(['nearestPerformer'])], equipment: [] }, QUIET_ACTION),
     )
     // 둘 다 이탈한다. 이탈의 소음(강도 2)에 카메라 감독이 놀란다.
     broadcast.step([calm('rex'), calm('rex'), calm('rex'), calm('mo'), calm('mo'), calm('mo')])

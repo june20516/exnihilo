@@ -7,6 +7,7 @@ import type {
   BurstAction,
   BurstDef,
   CameraDef,
+  CornerDef,
   EmotionDef,
   EquipmentDef,
   HabitDef,
@@ -53,6 +54,14 @@ function makeStaff(overrides: Partial<StaffDef> = {}): StaffDef {
   }
 }
 
+const corner = (id: string, tag: string, action: ActionDef = { pose: 'idle', emits: [] }): CornerDef => ({
+  id,
+  label: id,
+  startSummary: '시작',
+  effectSummary: null,
+  start: { by: 'performer', tag, action },
+})
+
 const show: ShowDef = {
   id: 'show1',
   name: '테스트 쇼',
@@ -61,9 +70,9 @@ const show: ShowDef = {
   startTime: { hour: 21, minute: 0 },
   traits: [],
   corners: [
-    { label: '코너1', startTag: 'tag-a' },
-    { label: '코너2', startTag: 'tag-b' },
-    { label: '코너3', startTag: 'tag-a' },
+    corner('corner1', 'tag-a'),
+    corner('corner2', 'tag-b'),
+    corner('corner3', 'tag-a'),
   ],
   cameras: [
     {
@@ -362,21 +371,27 @@ describe('validateShow', () => {
     expect(errors).toContain('예약된 id: 출연자 broadcast')
   })
 
-  it('출연자가 없는 코너 startTag와 corner 트리거 태그는 허용한다', () => {
-    const noTagShow = {
-      ...show,
-      corners: [
-        { label: 'c1', startTag: 'absent' },
-        { label: 'c2', startTag: 'tag-a' },
-        { label: 'c3', startTag: 'tag-a' },
-      ] as ShowDef['corners'],
+  const showWithCorner = (first: CornerDef): ShowDef => ({
+    ...show,
+    corners: [first, show.corners[1], show.corners[2]],
+  })
+  const cornerErrors = (first: CornerDef) =>
+    validateShow(showWithCorner(first), [makePerformer('a')], [makeStaff()], equipment)
+
+  it('여는 태그의 출연자가 없는 코너는 허용한다', () => {
+    expect(cornerErrors(corner('corner1', 'absent'))).toEqual([])
+  })
+
+  it('코너 id가 겹치면 오류', () => {
+    expect(cornerErrors(corner('corner2', 'tag-a'))).toContain('코너 id 중복 오류: corner2')
+  })
+
+  it('코너 시작 행동의 모르는 대상 태그는 오류', () => {
+    const action: ActionDef = {
+      pose: 'angry',
+      emits: [{ kind: 'anger', intensity: 1, target: { tag: 'nobody' } }],
     }
-    const withCorner = [
-      makePerformer('a', {
-        reactions: [reactionWith({ trigger: { kind: 'corner', tag: 'other-lineup' } })],
-      }),
-    ]
-    expect(validateShow(noTagShow, withCorner, [makeStaff()], equipment)).toEqual([])
+    expect(cornerErrors(corner('corner1', 'tag-a', action))).toContain('알 수 없는 태그: nobody (코너 corner1)')
   })
 
   describe('스튜디오 밖 좌표', () => {

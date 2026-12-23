@@ -55,10 +55,9 @@ describe('resolveReactions', () => {
     expect(planned).toHaveLength(0)
   })
 
-  it('gaze와 corner 트리거는 무시한다', () => {
+  it('gaze 트리거는 무시한다', () => {
     const a = reactor('A', [
       { trigger: { kind: 'gaze', when: 'enter' }, action: action('panic') },
-      { trigger: { kind: 'corner', tag: 'x' }, action: action('panic') },
     ])
     const [planned] = resolveReactions([event({ id: 1 })], [a], new CooldownTable(), 0, createRng(1), describeEvent)
     expect(planned).toHaveLength(0)

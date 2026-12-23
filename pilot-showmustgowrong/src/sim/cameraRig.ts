@@ -44,12 +44,14 @@ export function choosePresenceTarget(candidates: readonly TrackCandidate[]): str
   return best?.id ?? null
 }
 
-/** 시작 대상(spec 3.1): 첫 코너 startTag를 가진 첫 출연자, 없으면 choosePresenceTarget. */
+/** 시작 대상(spec 3.1): 첫 코너를 여는 태그를 가진 첫 출연자, 없으면 choosePresenceTarget. */
 export function chooseStartTarget(
   candidates: readonly TrackCandidate[],
-  startTag: string,
+  startTag: string | null,
 ): string | null {
-  const tagged = candidates.find((candidate) => candidate.tags.includes(startTag))
+  const tagged = candidates.find(
+    (candidate) => startTag !== null && candidate.tags.includes(startTag),
+  )
   return tagged?.id ?? choosePresenceTarget(candidates)
 }
 
@@ -137,7 +139,7 @@ export class CameraRig {
   }
 
   /** 방송 시작 때 추적 카메라마다 시작 대상을 정한다(chooseStartTarget). */
-  startTracking(candidates: readonly TrackCandidate[], startTag: string): void {
+  startTracking(candidates: readonly TrackCandidate[], startTag: string | null): void {
     for (const camera of this.trackingCameras()) {
       camera.target = chooseStartTarget(candidates, startTag)
     }
@@ -145,7 +147,7 @@ export class CameraRig {
 
   /**
    * 대상이 없거나 active(무대에 오른 순서의 이탈하지 않은 출연자)에 없는 추적 카메라는
-   * 존재감 규칙(choosePresenceTarget)으로만 다시 고른다. 코너 startTag는 다시 쓰지 않는다(R11).
+   * 존재감 규칙(choosePresenceTarget)으로만 다시 고른다. 코너를 여는 태그는 다시 쓰지 않는다(R11).
    */
   retarget(active: readonly TrackCandidate[]): void {
     for (const camera of this.trackingCameras()) {

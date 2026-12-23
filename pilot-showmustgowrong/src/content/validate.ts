@@ -355,6 +355,14 @@ export function validateShow(
       errors.push(`알 수 없는 태그: ${target.tag} (${owner})`)
     }
   }
+  for (const id of findDuplicates(show.corners.map((corner) => corner.id))) {
+    errors.push(`코너 id 중복 오류: ${id}`)
+  }
+  for (const { id, start } of show.corners) {
+    const emits = start.by === 'audience' ? start.emits : start.action.emits
+    for (const emit of emits) checkTarget(emit.target, `코너 ${id}`)
+    if (start.by === 'performer' && start.action.move) checkTarget(start.action.move.toward, `코너 ${id}`)
+  }
   const checkReactions = (reactions: ReactionDef[], owner: string) => {
     for (const reaction of reactions) {
       const { chance } = reaction

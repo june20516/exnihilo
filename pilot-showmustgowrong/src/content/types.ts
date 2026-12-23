@@ -42,7 +42,6 @@ export type Trigger =
     }
   | { kind: 'gaze'; when: 'enter' }
   | { kind: 'gaze'; when: 'absentFor'; seconds: number }
-  | { kind: 'corner'; tag: string }
 
 export interface EmitDef {
   kind: Exclude<PhenomenonKind, 'gaze' | 'silence'>
@@ -168,9 +167,19 @@ export interface CameraDef {
   backdrop: BackdropKind
 }
 
+/** 코너를 여는 쪽과 시작 행동. 태그의 출연자가 무대에 없으면 시작 행동 없이 진행한다 */
+export type CornerStart =
+  | { by: 'performer'; tag: string; action: ActionDef }
+  | { by: 'audience'; emits: EmitDef[] }
+
 export interface CornerDef {
+  id: string
   label: string
-  startTag: string
+  /** 큐시트 카드의 "시작할 때" 한 줄 */
+  startSummary: string
+  /** 큐시트 카드의 "코너 내내" 한 줄. 효과가 없으면 null */
+  effectSummary: string | null
+  start: CornerStart
 }
 
 /** 자동 PD가 쓰는 컷 규칙. 카메라 id는 ShowDef.cameras 안에 있어야 한다. */
@@ -202,6 +211,14 @@ export interface ShowDef {
   audienceZone: { minX: number; maxX: number; minZ: number; maxZ: number }
   /** 자동 PD 컷 규칙 */
   autoCut: AutoCutDef
+}
+
+/** 큐시트로 코너를 고르기 전의 쇼. stageShow가 코너 3개를 확정해 ShowDef로 만든다 */
+export interface ShowTemplate extends Omit<ShowDef, 'corners'> {
+  /** 첫 칸에 고정하는 코너 */
+  opening: CornerDef
+  /** 나머지 칸에 넣을 수 있는 코너 후보 */
+  cornerPool: CornerDef[]
 }
 
 export const COMMON_EMOTIONS = ['irritation', 'excitement', 'anxiety', 'boredom'] as const
