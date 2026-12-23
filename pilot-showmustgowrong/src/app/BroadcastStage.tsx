@@ -171,6 +171,7 @@ export function BroadcastStage({
                 performers={performers}
                 staff={setup.staff}
                 cameras={show.cameras}
+                nameOf={(id) => sourceName(id, { ...setup, show })}
                 selected={selectedTarget}
                 onSelect={onSelectTarget}
                 onDirect={onDirect}

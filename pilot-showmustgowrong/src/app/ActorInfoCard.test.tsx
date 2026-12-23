@@ -73,9 +73,9 @@ describe('ActorInfoCard', () => {
     expect(within(screen.getByTestId('card-tolerance')).getAllByTestId('tolerance-dot-filled')).toHaveLength(3)
   })
 
-  it('남은 내성이 0이면 내성 칸에 다음 지시에 이탈한다고 쓴다', () => {
+  it('남은 내성이 0이면 내성 칸에 이탈 직전이라고 쓴다', () => {
     renderCard({ directivesLeft: 0 })
-    expect(screen.getByTestId('card-tolerance').textContent).toContain('다음 지시에 이탈')
+    expect(screen.getByTestId('card-tolerance').textContent).toContain('이탈 직전')
   })
 
   it('내성이 남아 있으면 이탈 경고가 없다', () => {

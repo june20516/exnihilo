@@ -301,7 +301,7 @@ test('개입 버튼 → 출연자 클릭 → 카드와 줄어드는 남은 시�
   await expect(panel).toBeHidden()
   await expect
     .poll(() => logTextsAfter(page, lastIndexBefore), { timeout: 3_000 })
-    .toMatch(/렉스가 오카포에게/)
+    .toEqual(expect.arrayContaining([expect.stringMatching(/렉스가 오카포에게/)]))
   // 지시가 반영돼 내성이 하나 줄었다
   await page.keyboard.press('Space')
   await expect(page.getByTestId('target-rex')).toContainText('내성 4')
@@ -673,7 +673,7 @@ test('세 배치 모두에서 송출 전환(1·2·3)과 클로즈업 드래그�
   }
 })
 
-test('개입 중 판단 카드에 감정 변화 칩이 보이고 Esc로 닫힌다', async ({ page }) => {
+test('개입 중 판단 카드에 지금 누르면 어떻게 될지가 보이고 Esc로 닫힌다', async ({ page }) => {
   await openBroadcast(page)
   await page.keyboard.press('Space')
   const panel = page.getByTestId('intervention-panel')
@@ -681,9 +681,8 @@ test('개입 중 판단 카드에 감정 변화 칩이 보이고 Esc로 닫힌�
   await page.getByTestId('studio-host').click({ position: await actorAnchor(page, 'rex') })
   const card = panel.getByTestId('target-card')
   await expect(card).toBeVisible()
-  await expect(card.getByTestId('directive-chip').first()).toBeVisible()
-  // 칩은 '감정 ▲/▼ 크기' 형태다
-  await expect(card.getByTestId('directive-chip').first()).toHaveText(/[▲▼] (조금|꽤|크게)/)
+  await expect(card.getByTestId('directive-stepUp').getByTestId('directive-forecast')).toHaveText('주목 욕구 ▼')
+  await expect(card.getByTestId('directive-pressGuest').getByTestId('directive-forecast')).toHaveText('오카포 짜증 ▲')
   await expectInViewport(page, 'target-card')
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()

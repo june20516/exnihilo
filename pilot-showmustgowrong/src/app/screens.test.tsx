@@ -363,8 +363,10 @@ describe('BroadcastStage 생방송 화면', () => {
     })
     expect(html).toMatch(/data-testid="target-rex"[^>]*>[^<]*<span[^>]*>⚠ 한계<\/span>/)
     expect(html).toMatch(/data-testid="target-mo"[^>]*>[^<]*<span[^>]*>내성 \d<\/span>/)
-    expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 지금 어떤 지시를 내려도 렉스가 방송을 박차고 나갑니다/)
-    expect(html).toMatch(/data-testid="directive-[^"]+"[^>]*data-walkout="true"/)
+    expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 빨간 테두리 지시를 내리면 렉스가 방송을 박차고 나갑니다/)
+    expect(html).toMatch(/data-testid="directive-pressGuest"[^>]*data-walkout="true"/)
+    // 달래기는 내성을 쓰지 않아 이탈하지 않는다
+    expect(html).toMatch(/data-testid="directive-stepUp"[^>]*data-walkout="false"/)
   })
 
   it('내성이 남은 출연자의 판단 카드에는 이탈 경고 띠가 없다', () => {
@@ -376,7 +378,7 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).not.toContain('data-walkout="true"')
   })
 
-  it('판단 카드에 대상 탭(출연자 색), 지시 카드마다 번호·이름·예상·칩, 엇나갈 확률이 보인다', () => {
+  it('판단 카드에 대상 탭(출연자 색), 지시 카드마다 번호·이름·예상·예고, 엇나갈 확률이 보인다', () => {
     const html = render({
       controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
       selectedTarget: { kind: 'performer', id: 'okafor' },
@@ -385,10 +387,11 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).toMatch(/data-testid="target-okafor"[^>]*style="[^"]*color:#14B8A6/)
     expect(html).toContain('1.')
     expect(html).toContain('진정하세요')
-    expect(html).toContain('짜증 ▼ 크게')
+    expect(html).toMatch(/data-testid="directive-forecast"[^>]*>짜증 ▼</)
+    expect(html).toMatch(/data-testid="directive-forecast"[^>]*>싱겁게 끝남</)
+    expect(html).toMatch(/data-testid="directive-cost"[^>]*>누적 피로 \+1</)
     expect(html).toContain('data-testid="emotion-bar-irritation"')
     expect(html).toContain('data-testid="misfire-chance"')
-    expect(html).toContain('data-testid="directive-chip"')
   })
 
   it('카메라 감독 카드는 감정 막대 없이 지시만 보인다', () => {

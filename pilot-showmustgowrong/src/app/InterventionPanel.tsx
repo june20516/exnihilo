@@ -9,6 +9,8 @@ interface InterventionPanelProps {
   performers: ReadonlyMap<string, PerformerDef>
   staff: readonly StaffDef[]
   cameras: readonly CameraDef[]
+  /** 사건을 낸 쪽(출연자, 스태프, 장비, 관객)의 짧은 이름 */
+  nameOf(id: string): string
   selected: InterventionTarget | null
   onSelect(target: InterventionTarget): void
   onDirect(input: BroadcastInput): void
@@ -25,13 +27,14 @@ export function InterventionPanel({
   performers,
   staff,
   cameras,
+  nameOf,
   selected,
   onSelect,
   onDirect,
   onClose,
   cardRef,
 }: InterventionPanelProps) {
-  const options = interventionTargets(view, performers, staff, cameras)
+  const options = interventionTargets(view, performers, staff, cameras, nameOf)
   const current = options.find(
     (option) => option.target.kind === selected?.kind && option.target.id === selected.id,
   )

@@ -17,17 +17,17 @@ interface TargetCardProps {
 }
 
 function toleranceText(left: number): string {
-  return left === 0 ? '남은 내성 0 · 다음 지시에 이탈' : `남은 내성 ${left}`
+  return left === 0 ? '남은 내성 0 · 이탈 직전' : `남은 내성 ${left}`
 }
 
 /**
  * 판단 카드(spec Plan B2 7절). 머리(이름·역할·대표 감정·작은 감정 막대·엇나감 확률·이어받기), 지시 카드마다
- * 번호·이름·예상 결과·감정 변화 칩, 아래에 남은 내성과 소모 비용. 마음이 없거나 스태프면 감정 칸 없이 지시만 보인다.
+ * 번호·이름·예상 결과·지금 누르면 어떻게 될지와 비용. 마음이 없거나 스태프면 감정 칸 없이 지시만 보인다.
  * 칸(260px)보다 길면 카드 안에서 스크롤한다.
  */
 export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
-  // 남은 내성이 0이면 어떤 지시든 이탈로 끝난다(spec 5.3). 지시 목록 바로 위와 버튼 테두리로 알린다.
-  const walksOut = option.toleranceLeft === 0
+  // 내성을 쓰는 지시는 남은 내성이 0이면 이탈로 끝난다(spec 5.3). 지시 목록 바로 위와 버튼 테두리로 알린다.
+  const canWalkOut = option.directives.some((directive) => directive.walksOut)
   return (
     <section
       ref={cardRef}
@@ -76,12 +76,12 @@ export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
           {formatPercent(option.misfireChance)}
         </span>
       </div>
-      {walksOut && (
+      {canWalkOut && (
         <p
           data-testid="walkout-warning"
           className="rounded-lg border-2 border-red-400 bg-red-700 px-2 py-1 text-xs font-bold leading-4 text-white"
         >
-          ⚠ 지금 어떤 지시를 내려도 {withSubject(option.shortName)} 방송을 박차고 나갑니다(이탈 사고).
+          ⚠ 빨간 테두리 지시를 내리면 {withSubject(option.shortName)} 방송을 박차고 나갑니다(이탈 사고).
         </p>
       )}
       <div className="flex flex-col gap-1.5">
@@ -90,35 +90,31 @@ export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
             key={directive.id}
             type="button"
             data-testid={`directive-${directive.id}`}
-            data-walkout={walksOut}
+            data-walkout={directive.walksOut}
             onClick={() => onDirect(directive.input)}
-            className={`rounded-lg border-2 ${walksOut ? 'border-red-500' : 'border-slate-600'} bg-slate-800 px-2 py-1.5 text-left shadow-[0_3px_0_#020617] hover:border-amber-300 active:translate-y-0.5 active:shadow-none`}
+            className={`rounded-lg border-2 ${directive.walksOut ? 'border-red-500' : 'border-slate-600'} bg-slate-800 px-2 py-1.5 text-left shadow-[0_3px_0_#020617] hover:border-amber-300 active:translate-y-0.5 active:shadow-none`}
           >
             <div className="text-sm font-bold text-slate-50">
               {index + 1}. “{directive.label}”
             </div>
             <div className="text-xs text-sky-300">→ {directive.expect}</div>
-            {directive.shifts.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-1">
-                {directive.shifts.map((shift, shiftIndex) => (
-                  <span
-                    key={`${shiftIndex}:${shift.text}`}
-                    data-testid="directive-chip"
-                    data-rising={shift.rising}
-                    className="rounded-full border px-1.5 py-px text-[11px] font-bold"
-                    style={{ color: shift.color, borderColor: shift.color }}
-                  >
-                    {shift.text}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              {directive.forecast !== null && (
+                <span
+                  data-testid="directive-forecast"
+                  className="rounded-full border px-1.5 py-px font-bold"
+                  style={{ color: directive.forecast.color, borderColor: directive.forecast.color }}
+                >
+                  {directive.forecast.text}
+                </span>
+              )}
+              <span data-testid="directive-cost" className="text-amber-200">
+                {directive.cost}
+              </span>
+            </div>
           </button>
         ))}
       </div>
-      <footer className="border-t border-slate-700 pt-1.5 text-xs font-bold text-amber-200">
-        비용: {option.cost}
-      </footer>
     </section>
   )
 }

@@ -1,18 +1,20 @@
-import { GOAD_AMOUNT, SOOTHE_AMOUNT } from '@/content/balance'
-import type { CameraDef, DirectiveDef, PerformerDef, StaffDef, Weight } from '@/content/types'
+import type { CameraDef, DirectiveDef, EmotionId, PerformerDef, StaffDef, Weight } from '@/content/types'
 import { emotionStyle } from '@/render/emotionBadge'
+import { usesTolerance } from '@/sim/director'
 import type { ActorView, BroadcastInput, BroadcastView } from '@/sim/engineTypes'
-import type { EmotionView } from '@/sim/life'
-import { formatMoodShift, moodLabel } from './emotionDisplay'
+import { releaseSize, type EmotionView, type ReleaseSize } from '@/sim/life'
+import { distance3 } from '@/sim/vec'
+import { moodLabel, topReasons } from './emotionDisplay'
 import { cameraName } from './labels'
 
-/** 내리는 감정 변화 칩 색(초록) */
-export const FALLING_SHIFT_COLOR = '#22C55E'
+/** 달래기 예고 색(초록) */
+const SOOTHING_COLOR = '#22C55E'
+/** 아무 감정도 움직이지 않는 예고 색(회색) */
+const MUTED_FORECAST_COLOR = '#94A3B8'
 
-/** 감정 변화 칩 하나("짜증 ▼ 크게"). 올리면 그 감정 색, 내리면 초록 */
-export interface ShiftChip {
+/** 지금 누르면 어떻게 될지("오카포 짜증 ▲", "큰 터짐") */
+export interface Forecast {
   text: string
-  rising: boolean
   color: string
 }
 
@@ -23,8 +25,12 @@ export interface DirectiveOption {
   label: string
   /** 이 지시의 예상 결과 한 줄 */
   expect: string
-  /** 지시받은 출연자의 감정 변화 칩. 변화가 없거나 스태프 지시면 빈 배열 */
-  shifts: ShiftChip[]
+  /** 지금 누르면 어떻게 될지. 스태프 지시는 감정을 움직이지 않아 null */
+  forecast: Forecast | null
+  /** 이 지시를 내리면 이탈하는가 */
+  walksOut: boolean
+  /** 지시 한 번의 소모 비용 */
+  cost: string
   input: BroadcastInput
 }
 
@@ -47,7 +53,7 @@ export interface TargetOption {
   toleranceLeft: number | null
   /** 출연자만. 스태프는 null */
   weight: Weight | null
-  /** 대표 감정과 단계 문구("짜증 · 폭발 직전"). 스태프, 이탈, 마음이 없으면 null */
+  /** 대표 감정, 단계, 가장 큰 이유("짜증 · 폭발 직전 — 렉스의 화 때문"). 스태프, 이탈, 마음이 없으면 null */
   moodText: string | null
   /** 감정 막대에 그릴 감정들. 스태프, 이탈, 마음이 없으면 빈 배열 */
   emotions: EmotionView[]
@@ -55,20 +61,75 @@ export interface TargetOption {
   takeoverText: string | null
   /** 지금 지시하면 엇나갈 확률(0~1). 대상 단위라 지시마다 다르지 않다. */
   misfireChance: number
-  /** 지시 한 번의 소모 비용 */
-  cost: string
   directives: DirectiveOption[]
 }
 
-/** 부추기기와 달래기가 바꾸는 감정을 칩으로 보인다. 터뜨리기는 칩이 없다 */
-function shiftChips(directive: DirectiveDef, def: PerformerDef): ShiftChip[] {
+const NO_RECEIVER: Forecast = { text: '받아 줄 사람이 없음', color: MUTED_FORECAST_COLOR }
+
+const RELEASE_TEXTS: Record<ReleaseSize, string> = {
+  fizzle: '싱겁게 끝남',
+  small: '작은 터짐',
+  big: '큰 터짐',
+}
+
+function findEmotion(actor: ActorView, emotionId: EmotionId): EmotionView | undefined {
+  return actor.emotions.find((emotion) => emotion.id === emotionId)
+}
+
+/** 부추기기를 받을 출연자: 엔진과 같이 태그가 맞는 가장 가까운 활동 출연자 */
+function goadReceiver(
+  actor: ActorView,
+  tag: string,
+  actors: readonly ActorView[],
+  performers: ReadonlyMap<string, PerformerDef>,
+): ActorView | undefined {
+  const candidates = actors.filter(
+    (other) =>
+      other.id !== actor.id &&
+      !other.walkedOut &&
+      !other.departed &&
+      performers.get(other.id)?.tags.includes(tag) === true,
+  )
+  const [nearest] = candidates.sort((a, b) => distance3(a, actor) - distance3(b, actor))
+  return nearest
+}
+
+/** 엇나가지 않았을 때의 결과. 엇나갈 가능성은 카드의 확률이 따로 알린다. */
+function forecastOf(
+  directive: DirectiveDef,
+  actor: ActorView,
+  actors: readonly ActorView[],
+  performers: ReadonlyMap<string, PerformerDef>,
+): Forecast {
   const { effect } = directive
-  if (effect.kind === 'release') return []
-  const emotion = def.mind?.emotions.find((candidate) => candidate.id === effect.emotion)
-  if (emotion === undefined) return []
-  const amount = effect.kind === 'goad' ? GOAD_AMOUNT : -SOOTHE_AMOUNT
-  const { text, rising } = formatMoodShift({ emotion: effect.emotion, amount }, emotion.name)
-  return [{ text, rising, color: rising ? emotionStyle(effect.emotion).color : FALLING_SHIFT_COLOR }]
+  const { color } = emotionStyle(effect.emotion)
+  switch (effect.kind) {
+    case 'goad': {
+      const receiver = goadReceiver(actor, effect.target.tag, actors, performers)
+      const def = receiver === undefined ? undefined : performers.get(receiver.id)
+      const emotion = receiver === undefined ? undefined : findEmotion(receiver, effect.emotion)
+      if (def === undefined || emotion === undefined) return NO_RECEIVER
+      return { text: `${def.shortName} ${emotion.name} ▲`, color }
+    }
+    case 'release': {
+      const size = releaseSize(findEmotion(actor, effect.emotion)?.stage ?? 0, 0)
+      return { text: RELEASE_TEXTS[size], color: size === 'fizzle' ? MUTED_FORECAST_COLOR : color }
+    }
+    case 'soothe': {
+      const emotion = findEmotion(actor, effect.emotion)
+      if (emotion === undefined) return NO_RECEIVER
+      return { text: `${emotion.name} ▼`, color: SOOTHING_COLOR }
+    }
+  }
+}
+
+/** 대표 감정과 가장 큰 이유: "짜증 · 폭발 직전 — 렉스의 화 때문" */
+function moodText(actor: ActorView, nameOf: (id: string) => string): string | null {
+  const label = moodLabel(actor.mood)
+  if (label === null || actor.mood === null) return null
+  const emotion = findEmotion(actor, actor.mood.emotion)
+  const [reason] = emotion === undefined ? [] : topReasons(emotion, nameOf, 1)
+  return reason === undefined ? label : `${label} — ${reason.text} 때문`
 }
 
 function takeoverText(actor: ActorView): string | null {
@@ -76,8 +137,9 @@ function takeoverText(actor: ActorView): string | null {
   return `이 지시는 ${actor.takeover.text}에 이어집니다 · ${Math.ceil(actor.takeover.remainingBodySeconds)}초`
 }
 
-export const PERFORMER_COST = '내성 1 소모 · 누적 피로 +1'
-export const STAFF_COST = '스태프 피로 +1'
+const TOLERANCE_COST = '내성 1 소모 · 누적 피로 +1'
+const FATIGUE_COST = '누적 피로 +1'
+const STAFF_COST = '스태프 피로 +1'
 
 /**
  * 개입 대상 목록과 카드 정보. 이탈했거나 출구로 걸어가는 출연자는 지시하면 엔진이 throw하므로
@@ -89,6 +151,7 @@ export function interventionTargets(
   performers: ReadonlyMap<string, PerformerDef>,
   staff: readonly StaffDef[],
   cameras: readonly CameraDef[],
+  nameOf: (id: string) => string,
 ): TargetOption[] {
   const options: TargetOption[] = []
   for (const actor of view.actors) {
@@ -106,16 +169,17 @@ export function interventionTargets(
       presence: def.presence,
       toleranceLeft: actor.directivesLeft,
       weight: def.weight,
-      moodText: moodLabel(actor.mood),
+      moodText: moodText(actor, nameOf),
       emotions: actor.emotions,
       takeoverText: takeoverText(actor),
       misfireChance: actor.misfireChance,
-      cost: PERFORMER_COST,
       directives: def.directives.map((directive) => ({
         id: directive.id,
         label: directive.label,
         expect: directive.expect,
-        shifts: shiftChips(directive, def),
+        forecast: forecastOf(directive, actor, view.actors, performers),
+        walksOut: actor.directivesLeft === 0 && usesTolerance(directive),
+        cost: usesTolerance(directive) ? TOLERANCE_COST : FATIGUE_COST,
         input: { type: 'direct', actorId: actor.id, directiveId: directive.id },
       })),
     })
@@ -138,12 +202,13 @@ export function interventionTargets(
       emotions: [],
       takeoverText: null,
       misfireChance: state?.misfireChance ?? 0,
-      cost: STAFF_COST,
       directives: member.directives.map((directive) => ({
         id: directive.id,
         label: directive.label,
         expect: directive.expect,
-        shifts: [],
+        forecast: null,
+        walksOut: false,
+        cost: STAFF_COST,
         input: { type: 'directStaff', staffId: member.id, directiveId: directive.id },
       })),
     })

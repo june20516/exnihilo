@@ -1,7 +1,7 @@
 import type { ActorView } from '@/sim/engineTypes'
 import type { EmotionView } from '@/sim/life'
 import type { Reason } from '@/sim/emotion'
-import { actorProximity, emotionProximity, formatMoodShift, shiftSize, topReasons } from './emotionDisplay'
+import { actorProximity, emotionProximity, topReasons } from './emotionDisplay'
 
 const ACTOR: ActorView = {
   id: 'rex',
@@ -71,20 +71,6 @@ describe('actorProximity', () => {
   it('감정 중 가장 높은 근접도를 쓴다', () => {
     const calm: EmotionView = { id: 'fear', name: '불안', value: 10, stage: 0, rise: [50, 80], reasons: [] }
     expect(actorProximity({ ...ACTOR, emotions: [calm, ...ACTOR.emotions] })).toBe(65)
-  })
-})
-
-describe('shiftSize', () => {
-  it('경계 미만은 조금, 이상은 꽤, 큰 경계 이상은 크게', () => {
-    expect([10, 15, 20, 25, 30, 50].map((a) => shiftSize(a, 20, 30))).toEqual(['조금', '조금', '꽤', '꽤', '크게', '크게'])
-    expect(shiftSize(-40, 20, 30)).toBe('크게')
-  })
-})
-
-describe('formatMoodShift', () => {
-  it('내림은 ▼, 오름은 ▲', () => {
-    expect(formatMoodShift({ emotion: 'irritation', amount: -40 }, '짜증')).toEqual({ text: '짜증 ▼ 크게', rising: false })
-    expect(formatMoodShift({ emotion: 'irritation', amount: 10 }, '짜증')).toEqual({ text: '짜증 ▲ 조금', rising: true })
   })
 })
 
