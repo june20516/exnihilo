@@ -15,8 +15,15 @@ export interface PhenomenonEvent {
   step: number
   causeId: number | null
   depth: number
+  /** 감정 터짐이 낸 사건이거나 그 연쇄인가. 광고로 끊긴 원인에서는 이어지지 않는다. */
+  fromBurst: boolean
   /** 버릇이 낸 기척의 이름 명사(예: '킥킥거림'). 문구를 만들 때 쓴다. */
   label?: string
+}
+
+/** 사건을 낼 때 넘기는 값. fromBurst는 터짐이 직접 낸 사건만 true로 주고, 연쇄는 EventLog가 잇는다. */
+export type EmitInput = Omit<PhenomenonEvent, 'id' | 'depth' | 'fromBurst'> & {
+  fromBurst?: boolean
 }
 
 const STIR_KINDS: readonly StirKind[] = ['noise', 'laughter', 'anger', 'exposure']
@@ -79,14 +86,15 @@ export class EventLog {
    * 강도 1 이상은 원인 깊이 + 1, 기척(강도 0)은 원인 깊이 그대로다.
    * 원인이 없거나 광고 전이면 각각 1, 0이다.
    */
-  emit(partial: Omit<PhenomenonEvent, 'id' | 'depth'>): PhenomenonEvent {
+  emit(partial: EmitInput): PhenomenonEvent {
     if (partial.intensity === 0 && !canBeStir(partial.kind)) {
       throw new Error(`${partial.kind}은(는) 기척(강도 0)이 될 수 없습니다`)
     }
     const cause = this.linkedCause(partial.causeId, this.nextId)
     const causeDepth = cause?.depth ?? 0
     const depth = partial.intensity === 0 ? causeDepth : causeDepth + 1
-    const event: PhenomenonEvent = { ...partial, id: this.nextId, depth }
+    const fromBurst = (partial.fromBurst ?? false) || (cause?.fromBurst ?? false)
+    const event: PhenomenonEvent = { ...partial, id: this.nextId, depth, fromBurst }
     this.nextId += 1
     this.events.push(event)
     return event

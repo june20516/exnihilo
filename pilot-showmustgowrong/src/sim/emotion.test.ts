@@ -67,6 +67,7 @@ function makeEvent(
     step: 0,
     causeId: null,
     depth: 1,
+    fromBurst: false,
     ...overrides,
   }
 }

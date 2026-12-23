@@ -41,6 +41,7 @@ function member(def: PerformerDef): CastMember {
     departedAt: null,
     motionCause: null,
     motionCauseStep: 0,
+    motionFromBurst: false,
     wasOnAir: true,
     absentSteps: 0,
     poseStep: 0,

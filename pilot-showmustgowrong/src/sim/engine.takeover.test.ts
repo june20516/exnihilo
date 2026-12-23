@@ -235,6 +235,7 @@ const event = (overrides: Partial<PhenomenonEvent> & { id: number }): Phenomenon
   z: 4,
   causeId: null,
   depth: 1,
+  fromBurst: false,
   step: 30,
   ...overrides,
 })

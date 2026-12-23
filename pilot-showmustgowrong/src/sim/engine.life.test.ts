@@ -839,6 +839,31 @@ describe('지시의 감정 변화', () => {
     expect([...poses].some((pose) => pose === 'flying' || pose === 'fallen')).toBe(true)
   })
 
+  it('터짐이 낸 사건만 fromBurst이고, 싱겁게 끝난 소음과 부추긴 행동의 사건은 아니다', async () => {
+    const fizzled = await goaded(0)
+    fizzled.step([release])
+    const noises = fizzled.events().filter((event) => event.kind === 'noise' && event.intensity === 1)
+    expect(noises.map((event) => event.fromBurst)).toEqual([false])
+
+    const burst = await goaded(6)
+    burst.step([release])
+    const angers = burst.events().filter((event) => event.kind === 'anger' && event.intensity === 3)
+    expect(angers.map((event) => event.fromBurst)).toEqual([true])
+  })
+
+  it('사건 없이 몸만 날린 터짐이 부딪혀도 그 충돌은 fromBurst다', async () => {
+    const slam: BurstAction = {
+      line: '몸을 날린다',
+      action: { pose: 'angry', move: { type: 'dash', toward: 'nearestPerformer', speed: 8 }, emits: [] },
+    }
+    const broadcast = await goaded(6, {
+      mind: mind({ sensitivities: [], bursts: burstsOf({ small: slam, big: slam }), habits: [NOSE_PICK] }),
+    })
+    broadcast.step([release])
+    const impact = runUntilEvent(broadcast, seconds(3), (event) => event.kind === 'impact' && event.targetId === 'mo')
+    expect(impact.fromBurst).toBe(true)
+  })
+
   it('터뜨리기와 엇나감이 섞인 방송을 replay하면 같은 결과다', async () => {
     const broadcast = await goaded(6, { misfire: 'overdo' })
     const inputs = new Map<number, BroadcastInput[]>(

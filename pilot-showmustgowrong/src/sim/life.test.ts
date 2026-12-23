@@ -136,6 +136,7 @@ function makeEvent(overrides: Partial<PhenomenonEvent> = {}): PhenomenonEvent {
     step: 0,
     causeId: null,
     depth: 1,
+    fromBurst: false,
     ...overrides,
   }
 }
@@ -938,7 +939,7 @@ describe('mood와 emotions', () => {
     ])
     const noise: PhenomenonEvent = {
       id: 1, kind: 'noise', intensity: 2, sourceId: 'b', targetId: null,
-      x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 1,
+      x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 1, fromBurst: false,
     }
     life.perceive([noise], [{ id: 'a', x: 0, y: 0, z: 0, inDarkness: false }], 0)
     const source = life.emotions('a').find((view) => view.id === 'irritation')?.reasons[0]?.source

@@ -113,6 +113,8 @@ export const INTENSITY_POINTS: Record<Intensity, number> = { 1: 1, 2: 3, 3: 9 }
 /** 같은 현상 반복 횟수별 신선도. 배열을 넘어서면 마지막 값을 유지한다. */
 export const NOVELTY: readonly number[] = [1, 0.5, 0.25]
 export const CHAIN_BONUS_PER_DEPTH = tuned('CHAIN_BONUS_PER_DEPTH')
+/** 터짐에서 이어지지 않은 강도 1 사건의 점수 배율. 큰 점수는 감정이 터질 때 나온다. */
+export const MINOR_EVENT_FACTOR = tuned('MINOR_EVENT_FACTOR')
 export const PRESENCE_MULTIPLIER: Record<1 | 2 | 3, number> = { 1: 1, 2: 1.25, 3: 1.5 }
 export const VIEWERS_START = tuned('VIEWERS_START')
 export const VIEWERS_PER_POINT = tuned('VIEWERS_PER_POINT')

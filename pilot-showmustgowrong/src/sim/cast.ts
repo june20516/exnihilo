@@ -28,6 +28,8 @@ export interface CastMember {
   motionCause: PhenomenonEvent | null
   /** motionCause를 받은 스텝. MOTION_CAUSE_SECONDS가 지나면 원인으로 잇지 않는다. */
   motionCauseStep: number
+  /** 지금의 움직임이 감정 터짐에서 나왔는가. 터짐이 사건 없이 몸만 날려도 그 충돌을 터짐에 잇는다. */
+  motionFromBurst: boolean
   /** 직전 스텝에 송출 화면 안에 있었는지 */
   wasOnAir: boolean
   /** 송출 화면 밖에 연속으로 있었던 스텝 수 */
@@ -65,6 +67,7 @@ export class Cast {
       departedAt: null,
       motionCause: null,
       motionCauseStep: 0,
+      motionFromBurst: false,
       wasOnAir: false,
       absentSteps: 0,
       poseStep: 0,

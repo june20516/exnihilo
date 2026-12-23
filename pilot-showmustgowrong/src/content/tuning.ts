@@ -369,6 +369,13 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 0.5,
       description: '연쇄 깊이 1마다 사건 점수에 더하는 배율. 점수 × (1 + 0.5 × (깊이 - 1)).',
     },
+    {
+      key: 'MINOR_EVENT_FACTOR',
+      label: '잔사건 점수',
+      unit: '배',
+      defaultValue: 0.3,
+      description: '감정 터짐에서 이어지지 않은 강도 1 사건의 점수 배율. 낮을수록 큰 점수가 터짐에서만 나온다.',
+    },
     // 알아채기 0.5초, 읽고 판단하기 1~2초, Space 0.5초에 여유를 더했다. 몸 시간이라 개입 슬로모션(5배) 중에는
     // 실제 25초다(spec Plan B1 3.2). Task 6이 상수로 쓴다.
     {

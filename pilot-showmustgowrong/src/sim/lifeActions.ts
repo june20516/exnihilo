@@ -4,7 +4,7 @@ import { entityName } from './describe'
 import type { LogKind } from './engineTypes'
 import type { BurstOutput, HabitTargetResolved, LifeOutput, StudioLife } from './life'
 import { burstLine, eventNoun, fizzleLine, habitLine, SIGNAL_LEAD_IN, stageLine } from './narration'
-import type { EventLog, PhenomenonEvent } from './phenomena'
+import type { EmitInput, EventLog, PhenomenonEvent } from './phenomena'
 import { NO_TARGET, type Emitter, type StageLocator, type Target } from './targeting'
 import type { Vec3 } from './vec'
 
@@ -29,6 +29,8 @@ export interface LineInput {
 /** silent면 행동 줄과 현상 줄을 남기지 않는다(버릇·터짐이 자기 줄을 따로 남긴다, L3) */
 export interface ActionOptions {
   silent?: boolean
+  /** 감정 터짐의 행동이면 true. 이 행동이 낸 사건과 충돌을 터짐의 것으로 표시한다 */
+  fromBurst?: boolean
   /** 주면 이 행동이 남기는 첫 사고 줄 앞에 붙인다 */
   linePrefix?: string
 }
@@ -49,7 +51,7 @@ export interface LifeActionDeps {
   /** 출연자·스태프·장비·카메라의 로그 이름 */
   names: Record<string, string>
   currentStep: () => number
-  emit: (partial: Omit<PhenomenonEvent, 'id' | 'depth' | 'step'>) => PhenomenonEvent
+  emit: (partial: Omit<EmitInput, 'step'>) => PhenomenonEvent
   addLine: (line: LineInput) => void
   move: (
     member: CastMember,
@@ -189,6 +191,7 @@ export class LifeActions {
     const causeDepth = this.deps.log.linkedCauseDepth(cause?.id ?? null)
     const { events, moveTarget } = this.deps.executeAction(member, burst.action, cause, {
       silent: true,
+      fromBurst: true,
     })
     const [first] = events
     const targetName =

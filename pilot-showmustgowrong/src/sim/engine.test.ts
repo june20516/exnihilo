@@ -570,6 +570,19 @@ describe('정적', () => {
     expect(silences(broadcast).map((event) => event.intensity)).toEqual([1])
   })
 
+  it('점수를 덜 받는 강도 1 소음도 정적을 깬다', async () => {
+    const whisper = directive('whisper', {
+      pose: 'idle',
+      emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
+    })
+    const rex = performer({ id: 'rex', tags: ['host'], directives: [whisper] })
+    const broadcast = await open(quietSetup({ performers: [rex, MO] }))
+    run(broadcast, 4 * STEPS_PER_SECOND)
+    broadcast.step([{ type: 'direct', actorId: 'rex', directiveId: 'whisper' }])
+    run(broadcast, 4 * STEPS_PER_SECOND)
+    expect(silences(broadcast)).toEqual([])
+  })
+
   it('정적이 이어지면 10초, 15초에 강도 2, 3이 나오고 시청자가 줄어든다', async () => {
     const broadcast = await open(quietSetup())
     const start = broadcast.view().viewers

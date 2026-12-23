@@ -64,7 +64,13 @@ import {
 } from './life'
 import { eventNoun } from './narration'
 import { LifeActions, type ActionOptions, type ActionResult, type LineInput } from './lifeActions'
-import { EventLog, isStir, type Perceiver, type PhenomenonEvent } from './phenomena'
+import {
+  EventLog,
+  isStir,
+  type EmitInput,
+  type Perceiver,
+  type PhenomenonEvent,
+} from './phenomena'
 import { PhysicsWorld, initPhysics, type Contact } from './physics'
 import {
   ShowValidationError,
@@ -881,7 +887,7 @@ export class Broadcast {
     const targetId = contact.b === 'floor' ? null : sourceId === contact.a ? contact.b : contact.a
     const position = this.locator.entityPosition(sourceId)
     if (position === undefined) throw new Error(`접촉한 물리 몸을 찾을 수 없습니다: ${sourceId}`)
-    const cause = this.motionCauseOf(sourceId)
+    const { cause, fromBurst } = this.motionOf(sourceId)
     const impact = this.emit({
       kind: 'impact',
       intensity: contact.intensity,
@@ -889,6 +895,7 @@ export class Broadcast {
       targetId,
       ...position,
       causeId: cause?.id ?? null,
+      fromBurst,
     })
     // 맞은 출연자는 이제 이 충격 때문에 움직인다(날아간 출연자가 다음 충돌의 원인을 잇는다).
     const hit = targetId === null ? undefined : this.cast.get(targetId)
@@ -1238,11 +1245,11 @@ export class Broadcast {
     cause: PhenomenonEvent | null,
     options: ActionOptions = {},
   ): ActionResult {
-    const silent = options.silent ?? false
+    const { silent = false, fromBurst = false } = options
     let linePrefix = options.linePrefix ?? ''
     member.pose = action.pose
     member.poseStep = this.stepCount
-    this.setMotionCause(member, cause)
+    this.setMotionCause(member, cause, fromBurst)
     const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
     if (action.line !== undefined && !silent) {
       this.addLine({
@@ -1259,7 +1266,8 @@ export class Broadcast {
     }
     const moveTarget =
       action.move === undefined ? NO_TARGET : this.move(member, emitter, action.move, cause)
-    return { events: this.emitAll(emitter, action.emits, cause, silent, linePrefix), moveTarget }
+    const events = this.emitAll(emitter, action.emits, cause, { silent, linePrefix, fromBurst })
+    return { events, moveTarget }
   }
 
   /** 이동하고 이동 대상을 돌려준다(home 이동은 대상 없음). */
@@ -1315,8 +1323,7 @@ export class Broadcast {
     emitter: Emitter,
     emits: readonly EmitDef[],
     cause: PhenomenonEvent | null,
-    silent = false,
-    linePrefix = '',
+    { silent = false, linePrefix = '', fromBurst = false }: ActionOptions = {},
   ): PhenomenonEvent[] {
     // 접두는 줄을 남긴 첫 현상에만 붙는다(기척은 줄이 없다)
     let prefix = linePrefix
@@ -1333,6 +1340,7 @@ export class Broadcast {
           targetId: this.locator.resolveTarget(emit.target, emitter, cause).id,
           ...emitter.position,
           causeId: cause?.id ?? null,
+          fromBurst,
         },
         silent,
         prefix,
@@ -1342,8 +1350,13 @@ export class Broadcast {
     })
   }
 
-  private setMotionCause(member: CastMember, cause: PhenomenonEvent | null): void {
+  private setMotionCause(
+    member: CastMember,
+    cause: PhenomenonEvent | null,
+    fromBurst = false,
+  ): void {
     member.motionCause = cause
+    member.motionFromBurst = fromBurst
     member.motionCauseStep = this.stepCount
   }
 
@@ -1351,20 +1364,21 @@ export class Broadcast {
    * 출연자의 움직임 원인은 받은 뒤 MOTION_CAUSE_SECONDS까지만 잇는다(Ruling 29). 한참 전 반응의
    * 원인이 나중 충돌에 붙어 연쇄 깊이를 부풀리지 않게 한다. 떨어지는 장비는 파손 충격을 계속 잇는다.
    */
-  private motionCauseOf(id: string): PhenomenonEvent | null {
+  private motionOf(id: string): { cause: PhenomenonEvent | null; fromBurst: boolean } {
     const member = this.cast.get(id)
-    if (member !== undefined) {
-      const expired = this.stepCount - member.motionCauseStep > MOTION_CAUSE_STEPS
-      return expired ? null : member.motionCause
+    if (member === undefined) {
+      return { cause: this.brokenEquipment.get(id) ?? null, fromBurst: false }
     }
-    return this.brokenEquipment.get(id) ?? null
+    const expired = this.stepCount - member.motionCauseStep > MOTION_CAUSE_STEPS
+    if (expired) return { cause: null, fromBurst: false }
+    return { cause: member.motionCause, fromBurst: member.motionFromBurst }
   }
 
   // ── 공통 ──────────────────────────────────────────────
 
   /** silent면 줄을 남기지 않는다(버릇·터짐이 자기 줄을 따로 남긴다, L3). */
   private emit(
-    partial: Omit<PhenomenonEvent, 'id' | 'depth' | 'step'>,
+    partial: Omit<EmitInput, 'step'>,
     silent = false,
     linePrefix = '',
   ): PhenomenonEvent {

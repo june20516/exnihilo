@@ -32,6 +32,7 @@ function event(overrides: Partial<PhenomenonEvent> & Pick<PhenomenonEvent, 'id'>
     step: 0,
     causeId: null,
     depth: 1,
+    fromBurst: false,
     ...overrides,
   }
 }

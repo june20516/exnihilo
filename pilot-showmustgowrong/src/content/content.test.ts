@@ -360,6 +360,7 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
       step: 0,
       causeId: null,
       depth: 0,
+      fromBurst: false,
       label: '킥킥거림',
     }
     const targets = ['렉스', '준', null] as const
