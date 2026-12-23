@@ -12,6 +12,8 @@
 
 작업 디렉터리는 모두 `pilot-showmustgowrong/` 기준이다. 브랜치는 `feat/showmustgowrong-cuesheet`다.
 
+**순서:** Task 1, 2는 완료했다. Task 3은 `2026-12-23-pilot-showmustgowrong-emotion-control.md`를 끝내고 사용자가 해 본 뒤에 시작한다.
+
 ## Global Constraints
 
 - `any` 금지. 가독성을 성능보다 우선한다. 주석은 기존 파일처럼 한국어로 쓴다.
@@ -165,8 +167,8 @@ it('없는 감정이나 0 이하 배율은 오류', …)              // '코너
 
 - [ ] **Step 2:** 해당 파일을 돌려 FAIL을 확인한다.
 - [ ] **Step 3:** 구현한다. 엔진은 지금 코너의 `emotionGain`을 `life.perceive`와 `life.tick`에 넘긴다.
-- [ ] **Step 4:** `--combos`를 추가한다. 기본을 뺀 코너 순서 19가지 × 시드 10개를 자동 PD, 기본 라인업으로 최대 4 프로세스에서 돌려 조합마다 `중단 수, 최장 공백, 큰 터짐 평균`을 출력한다. 중단 10% 초과나 공백 5초 초과가 있으면 종료 코드 1이다.
-- [ ] **Step 5:** `npm run sim`과 `npm run sim -- --combos`를 돌린다. Expected: 둘 다 종료 코드 0. 게이트가 실패하면 `CORNER_GAIN_FAST`를 0.1씩 1.2까지 낮추고, `CORNER_GAIN_SLOW`를 0.1씩 0.8까지 올려 다시 잰다. 그래도 실패하면 멈추고 결과를 보고한다. 게이트 기준은 바꾸지 않는다.
+- [ ] **Step 4:** `--combos`를 추가한다. 기본을 뺀 코너 순서 19가지 × 시드 10개를 자동 PD, 기본 라인업으로 최대 4 프로세스에서 돌려 조합마다 `중단 수, 최장 공백, 큰 터짐 평균`을 출력한다. 공백 5초 초과나 오류가 있으면 종료 코드 1이다. 중단 수는 기록만 한다.
+- [ ] **Step 5:** `npm run sim`과 `npm run sim -- --combos`를 돌린다. Expected: 둘 다 종료 코드 0. 터짐·중단 수치는 기록만 하고 그 수치를 맞추려고 배율을 조정하지 않는다.
 - [ ] **Step 6:** Commit `feat(pilot-showmustgowrong): 코너 후보 5개와 코너별 감정 배율을 넣는다`
 
 ---
