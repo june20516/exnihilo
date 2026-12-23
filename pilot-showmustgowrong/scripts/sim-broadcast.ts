@@ -11,9 +11,14 @@
  * - `npm run sim -- --tune <파일.json>`: 조정 패널의 "바뀐 값 복사" JSON으로 돌린다(--log, --fixed와 함께 쓸 수 있다).
  *   쓰지 못한 조정값이 있으면 목록을 출력하고 종료 코드 2로 끝난다.
  *
+ * 검증은 라인업 × 카메라 방식마다 자식 프로세스(내부 인자 `--job <라인업 번호>:<방식>`)로 나눠 동시에 돌리고, 출력과
+ * 게이트 판정은 부모가 정해진 순서로 한다.
+ *
  * 조정값은 앱 모듈을 불러올 때 한 번 풀리므로, 앱 모듈은 조정값을 globalThis에 둔 뒤 동적 import한다.
  */
+import { fork } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import type { Lineup } from '@/content/lineup'
 import type { LogLine } from '@/sim/engine'
 import type { BroadcastMetrics } from '@/sim/livingMetrics'
@@ -154,14 +159,39 @@ interface LineupResult {
   runs: BroadcastMetrics[]
 }
 
-async function runLineups(mode: CameraMode): Promise<LineupResult[]> {
-  const results: LineupResult[] = []
-  for (const { name, lineup } of LINEUPS) {
-    const runs: BroadcastMetrics[] = []
-    for (const seed of SEEDS) runs.push((await runNoInput(lineup, seed, mode)).metrics)
-    results.push({ name, runs })
-  }
-  return results
+/** 자식 프로세스: 라인업 하나를 한 카메라 방식으로 모든 시드에 돌려 결과를 부모에게 보낸다 */
+async function runJob(job: string): Promise<void> {
+  const [lineupIndex, mode] = job.split(':')
+  const { lineup } = LINEUPS[Number(lineupIndex)]
+  const runs: BroadcastMetrics[] = []
+  for (const seed of SEEDS) runs.push((await runNoInput(lineup, seed, mode as CameraMode)).metrics)
+  process.send?.(runs)
+}
+
+/** 자식 프로세스 하나로 조각을 돌린다. 결과 없이 끝나거나 실패하면 reject한다 */
+function forkJob(job: string): Promise<BroadcastMetrics[]> {
+  return new Promise((resolve, reject) => {
+    // tsx 로더(execArgv)와 tsconfig(환경 변수)는 fork가 물려준다. 조정값 파일(--tune)도 그대로 넘긴다.
+    const child = fork(fileURLToPath(import.meta.url), [...cliArgs, '--job', job], {
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    })
+    let runs: BroadcastMetrics[] | null = null
+    child.on('message', (message) => {
+      runs = message as BroadcastMetrics[]
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code === 0 && runs !== null) resolve(runs)
+      else reject(new Error(`sim 조각 ${job}이 결과 없이 끝났습니다(종료 코드 ${code})`))
+    })
+  })
+}
+
+/** 라인업마다 프로세스 하나로 동시에 돌린다. 결과 순서는 LINEUPS 순서다 */
+function runLineups(mode: CameraMode): Promise<LineupResult[]> {
+  return Promise.all(
+    LINEUPS.map(async ({ name }, index) => ({ name, runs: await forkJob(`${index}:${mode}`) })),
+  )
 }
 
 function printLineupTable(title: string, runs: readonly BroadcastMetrics[]): void {
@@ -191,7 +221,11 @@ function printGates(runs: readonly BroadcastMetrics[], rexGate: boolean): boolea
 /** 기본(자동 PD에 게이트, 고정 와이드는 참고) 또는 --fixed(고정 와이드에 게이트) */
 async function verifyAll(gatedMode: CameraMode): Promise<void> {
   let failed = false
-  const gated = await runLineups(gatedMode)
+  // 라인업 2개 × 카메라 방식 2개 = 최대 4개 프로세스
+  const [gated, reference] = await Promise.all([
+    runLineups(gatedMode),
+    gatedMode === 'auto' ? runLineups('fixed') : [],
+  ])
   gated.forEach(({ name, runs }, index) => {
     printLineupTable(`${name}, 시드 ${SEEDS.length}개 무입력 ${MODE_LABELS[gatedMode]}`, runs)
     // 렉스 게이트의 목표 방송은 자동 PD 기본 라인업이다(spec Plan B1 4). 고정 와이드는 비율만 출력한다
@@ -200,7 +234,7 @@ async function verifyAll(gatedMode: CameraMode): Promise<void> {
   })
   if (gatedMode === 'auto') {
     console.log('\n#### 참고: 고정 와이드(게이트 없음, 종료 코드에 영향 없음) ####')
-    for (const { name, runs } of await runLineups('fixed')) {
+    for (const { name, runs } of reference) {
       printLineupTable(`참고: ${name}, 시드 ${SEEDS.length}개 무입력 고정 와이드`, runs)
       for (const gate of evaluateGates(runs)) {
         console.log(`참고 ${gate.pass ? 'pass' : 'fail'} ${gate.name}: ${gate.detail}`)
@@ -238,5 +272,7 @@ function parseLogArgs(args: readonly string[]): { seed: number; june: boolean } 
 
 const cameraMode: CameraMode = cliArgs.includes('--fixed') ? 'fixed' : 'auto'
 const logArgs = parseLogArgs(cliArgs)
-if (logArgs) await printLog(logArgs.seed, logArgs.june, cameraMode)
+const jobIndex = cliArgs.indexOf('--job')
+if (jobIndex >= 0) await runJob(cliArgs[jobIndex + 1])
+else if (logArgs) await printLog(logArgs.seed, logArgs.june, cameraMode)
 else await verifyAll(cameraMode)
