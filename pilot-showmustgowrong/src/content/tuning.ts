@@ -142,6 +142,14 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 100,
       description: '상황 하나가 쌓을 수 있는 감정의 상한.',
     },
+    // 150초 = 토크쇼 실제 15초. 유지가 없으면 10초 간격으로 3번 부추겨도 짜증이 48에서 멈춰 터지지 않는다.
+    {
+      key: 'EMOTION_HOLD_SHOW_SECONDS',
+      label: '감정 유지',
+      unit: '극 중 초',
+      defaultValue: 150,
+      description: '마지막 자극 뒤 감정이 줄지 않고 유지되는 시간. 150 = 토크쇼 실제 15초. 다시 자극하면 처음부터 센다.',
+    },
     // 180초 = 토크쇼 실제 18초라 버릇 간격(실제 10~20초)과 겹쳐 쌓일 수 있다.
     {
       key: 'EVENT_REASON_SHOW_SECONDS',
@@ -149,7 +157,7 @@ export const TUNABLES: readonly TunableDef[] = [
       label: '사건 이유 지속',
       unit: '극 중 초',
       defaultValue: 180,
-      description: '사건(지시) 이유가 0으로 줄어드는 시간. 토크쇼 실제 18초라 버릇 간격과 겹쳐 쌓인다.',
+      description: '사건(지시) 이유가 유지가 끝난 뒤 0으로 줄어드는 시간. 180 = 토크쇼 실제 18초.',
     },
     {
       key: 'RELIEF_AMOUNT',

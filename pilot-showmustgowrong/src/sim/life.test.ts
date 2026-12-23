@@ -463,7 +463,10 @@ it('단계 진입 줄은 같은 감정·단계에 실제 12초 안에 두 번 �
   const cooldown = showSecondsToSteps(STAGE_LINE_COOLDOWN_SHOW_SECONDS, TALK_SHOW)
   const life = makeLife(1, [performer('a', mindDef())])
   life.addDirective('a', [{ emotion: 'irritation', amount: 60 }], 'a', 0)
-  const entered = run(life, ['a'], 0, 390, { nudge: false })
+  const entered = run(life, ['a'], 0, 30, { nudge: false })
+  // 감정은 자극 뒤 유지되므로, 쿨다운 안에 1단계에서 내려오게 달랜다
+  life.addDirective('a', [{ emotion: 'irritation', amount: -40 }], '달램', 60)
+  entered.push(...run(life, ['a'], 60, 390, { nudge: false }))
   expect(stages(entered).map(({ step, output }) => [step, output.stage])).toEqual([[0, 1]])
   expect(life.mood('a')?.stage).toBe(0)
 
@@ -477,7 +480,9 @@ it('단계 진입 줄은 같은 감정·단계에 실제 12초 안에 두 번 �
 it('단계 진입 기록은 줄 쿨다운에 생략된 진입도 남긴다', () => {
   const life = makeLife(1, [performer('a', mindDef())])
   life.addDirective('a', [{ emotion: 'irritation', amount: 60 }], 'a', 0)
-  run(life, ['a'], 0, 390, { nudge: false })
+  run(life, ['a'], 0, 30, { nudge: false })
+  life.addDirective('a', [{ emotion: 'irritation', amount: -40 }], '달램', 60)
+  run(life, ['a'], 60, 390, { nudge: false })
   life.addDirective('a', [{ emotion: 'irritation', amount: 20 }], 'b', 390)
   const reentered = run(life, ['a'], 420, 600, { nudge: false })
   // 다시 들어간 1단계는 줄이 없지만(쿨다운) 기록은 남는다

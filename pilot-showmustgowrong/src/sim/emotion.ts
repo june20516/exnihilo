@@ -1,5 +1,6 @@
 import {
   DEFAULT_THRESHOLDS,
+  EMOTION_HOLD_SHOW_SECONDS,
   EVENT_REASON_SHOW_SECONDS,
   INTENSITY_EMOTION_FACTOR,
   RELIEF_AMOUNT,
@@ -21,7 +22,7 @@ import type {
   ShowDef,
 } from '@/content/types'
 import type { PhenomenonEvent } from './phenomena'
-import { stepsToShowSeconds } from './showClock'
+import { showSecondsToSteps, stepsToShowSeconds } from './showClock'
 
 export type ReasonSource =
   | { type: 'event'; event: PhenomenonEvent }
@@ -55,7 +56,8 @@ export type Stage = 0 | 1 | 2
 /** 시간이 지나며 줄어드는 이유(사건, 지시, 후련함)의 수명 정보 */
 interface Decay {
   initial: number
-  startStep: number
+  /** 이 스텝까지는 줄지 않고, 그 뒤 showSeconds에 걸쳐 0이 된다 */
+  holdUntilStep: number
   showSeconds: number
 }
 
@@ -147,6 +149,8 @@ export class Mind {
         EVENT_REASON_SHOW_SECONDS,
         step,
       )
+      // 버릇의 기척(강도 0)은 감정을 조금 올릴 뿐 유지시키지 않는다.
+      if (event.intensity >= 1 && amount > 0) this.holdEmotion(sensitivity.emotion, step)
     }
   }
 
@@ -166,6 +170,7 @@ export class Mind {
         EVENT_REASON_SHOW_SECONDS,
         step,
       )
+      if (shift.amount > 0) this.holdEmotion(shift.emotion, step)
     }
   }
 
@@ -261,8 +266,19 @@ export class Mind {
       emotion,
       source,
       amount,
-      decay: { initial: amount, startStep: step, showSeconds },
+      decay: { initial: amount, holdUntilStep: step, showSeconds },
     })
+  }
+
+  /** 그 감정을 올린 사건·지시 이유를 모두 지금 남은 양에서 다시 유지한다(spec 1절) */
+  private holdEmotion(emotion: EmotionId, step: number): void {
+    const holdUntilStep = step + showSecondsToSteps(EMOTION_HOLD_SHOW_SECONDS, this.show)
+    for (const reason of this.reasons) {
+      if (reason.emotion !== emotion || !reason.decay || reason.amount <= 0) continue
+      reason.amount = this.decayedAmount(reason.decay, step)
+      reason.decay.initial = reason.amount
+      reason.decay.holdUntilStep = holdUntilStep
+    }
   }
 
   /** 아직 0으로 줄지 않은 사건·지시·후련함 이유인가 */
@@ -271,8 +287,14 @@ export class Mind {
     return this.elapsedShowSeconds(reason.decay, step) < reason.decay.showSeconds
   }
 
+  /** 유지가 끝난 뒤 지난 극 중 초 */
   private elapsedShowSeconds(decay: Decay, step: number): number {
-    return stepsToShowSeconds(step - decay.startStep, this.show)
+    return stepsToShowSeconds(Math.max(0, step - decay.holdUntilStep), this.show)
+  }
+
+  private decayedAmount(decay: Decay, step: number): number {
+    const elapsed = this.elapsedShowSeconds(decay, step)
+    return decay.initial * Math.max(0, 1 - elapsed / decay.showSeconds)
   }
 
   private updateDecaying(step: number): void {
@@ -280,10 +302,7 @@ export class Mind {
       (reason) => !reason.decay || this.isAlive(reason, step),
     )
     for (const reason of this.reasons) {
-      if (!reason.decay) continue
-      const elapsed = this.elapsedShowSeconds(reason.decay, step)
-      reason.amount =
-        reason.decay.initial * (1 - elapsed / reason.decay.showSeconds)
+      if (reason.decay) reason.amount = this.decayedAmount(reason.decay, step)
     }
   }
 

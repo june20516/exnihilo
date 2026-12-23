@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  EMOTION_HOLD_SHOW_SECONDS,
   EVENT_REASON_SHOW_SECONDS,
   SITUATION_CAP,
   SITUATION_FADE_PER_SHOW_MINUTE,
@@ -14,6 +15,7 @@ import { Mind, type ActiveSituations } from './emotion'
 import type { PhenomenonEvent } from './phenomena'
 
 const STEPS_PER_SECOND = 60
+const HOLD_STEPS = showSecondsToSteps(EMOTION_HOLD_SHOW_SECONDS, TALK_SHOW)
 const LABEL = { noun: '무시', clause: '한참 화면에 안 잡힌' }
 const OFF_SCREEN: SensitivityDef = {
   emotion: 'irritation',
@@ -109,13 +111,13 @@ describe('체감 목표(living spec 1.1)', () => {
 })
 
 describe('사건 이유', () => {
-  it('사건 이유는 실제 18초 동안 선형으로 줄어 사라진다', () => {
+  it('사건 이유는 유지가 끝난 뒤 실제 18초 동안 선형으로 줄어 사라진다', () => {
     const mind = makeMind({ sensitivities: [NOISE_SENSITIVITY] })
     mind.perceive(makeEvent(), false, 0)
     expect(mind.value('irritation')).toBeCloseTo(10)
-    mind.advance(IDLE, 9 * STEPS_PER_SECOND)
+    mind.advance(IDLE, HOLD_STEPS + 9 * STEPS_PER_SECOND)
     expect(mind.value('irritation')).toBeCloseTo(5)
-    mind.advance(IDLE, 18 * STEPS_PER_SECOND)
+    mind.advance(IDLE, HOLD_STEPS + 18 * STEPS_PER_SECOND)
     expect(mind.value('irritation')).toBe(0)
     expect(mind.topReasons('irritation', 5)).toEqual([])
   })
@@ -161,9 +163,9 @@ describe('사건 이유', () => {
     expect(mind.topReasons('irritation', 5).map((r) => r.amount)).toEqual([
       10, 10, 6,
     ])
-    mind.advance(IDLE, showSecondsToSteps(EVENT_REASON_SHOW_SECONDS / 2, TALK_SHOW))
+    mind.advance(IDLE, HOLD_STEPS + showSecondsToSteps(EVENT_REASON_SHOW_SECONDS / 2, TALK_SHOW))
     expect(mind.value('irritation')).toBeCloseTo(13)
-    mind.advance(IDLE, showSecondsToSteps(EVENT_REASON_SHOW_SECONDS, TALK_SHOW))
+    mind.advance(IDLE, HOLD_STEPS + showSecondsToSteps(EVENT_REASON_SHOW_SECONDS, TALK_SHOW))
     expect(mind.topReasons('irritation', 5)).toEqual([])
   })
 
@@ -181,6 +183,85 @@ describe('사건 이유', () => {
     expect(mind.value('irritation')).toBe(0)
     mind.perceive(makeEvent(), true, 0)
     expect(mind.value('irritation')).toBeCloseTo(10)
+  })
+})
+
+describe('감정의 유지와 풀림', () => {
+  const at = (seconds: number) => seconds * STEPS_PER_SECOND
+  const ANGER_SENSITIVITY: SensitivityDef = { ...NOISE_SENSITIVITY, kind: 'anger' }
+  const shift = (amount: number) => [{ emotion: 'irritation', amount }]
+
+  function valueAt(mind: Mind, seconds: number): number {
+    mind.advance(IDLE, at(seconds))
+    return mind.value('irritation')
+  }
+
+  it('강도 1 분노로 쌓인 감정은 실제 15초 유지되고 18초에 걸쳐 풀린다', () => {
+    const mind = makeMind({ baseline: { irritation: 5 }, sensitivities: [ANGER_SENSITIVITY] })
+    mind.perceive(makeEvent({ kind: 'anger' }), false, 0)
+    expect(valueAt(mind, 14)).toBeCloseTo(15)
+    expect(valueAt(mind, 24)).toBeCloseTo(10)
+    expect(valueAt(mind, 33)).toBe(5)
+  })
+
+  it('유지 중에 다시 자극하면 앞의 감정도 그때부터 15초 더 유지된다', () => {
+    const mind = makeMind()
+    mind.addDirective(shift(20), 'a', 0)
+    mind.advance(IDLE, at(10))
+    mind.addDirective(shift(10), 'b', at(10))
+    expect(valueAt(mind, 24)).toBeCloseTo(30)
+    expect(valueAt(mind, 34)).toBeCloseTo(15)
+  })
+
+  it('풀리는 중에 다시 자극하면 그때 남은 양에서 유지한다', () => {
+    const mind = makeMind()
+    mind.addDirective(shift(20), 'a', 0)
+    // 유지 15초 뒤 9초 동안 절반이 풀렸다. 직전 갱신 없이도 그 시각의 양을 쓴다.
+    mind.addDirective(shift(10), 'b', at(24))
+    expect(mind.value('irritation')).toBeCloseTo(20)
+    expect(valueAt(mind, 38)).toBeCloseTo(20)
+    expect(valueAt(mind, 48)).toBeCloseTo(10)
+  })
+
+  it('기척(강도 0)은 유지되지 않고, 앞선 감정의 유지를 다시 시작하지도 않는다', () => {
+    const mind = makeMind({ sensitivities: [NOISE_SENSITIVITY] })
+    mind.addDirective(shift(20), 'a', 0)
+    mind.advance(IDLE, at(10))
+    mind.perceive(makeEvent({}, 0), false, at(10))
+    expect(valueAt(mind, 10)).toBeCloseTo(24)
+    // 기척 4는 10초부터, 지시 20은 15초부터 풀린다.
+    expect(valueAt(mind, 19)).toBeCloseTo(2 + 20 * (1 - 4 / 18))
+  })
+
+  it('다른 감정의 유지는 다시 시작하지 않는다', () => {
+    const mind = makeMind()
+    mind.addDirective(shift(20), 'a', 0)
+    mind.advance(IDLE, at(10))
+    mind.addDirective([{ emotion: 'excitement', amount: 10 }], 'b', at(10))
+    expect(valueAt(mind, 24)).toBeCloseTo(10)
+    expect(mind.value('excitement')).toBeCloseTo(10)
+  })
+
+  it('감정을 내리는 지시는 유지 없이 바로 풀린다', () => {
+    const mind = makeMind({ baseline: { irritation: 50 } })
+    mind.addDirective(shift(-40), '진정', 0)
+    expect(valueAt(mind, 9)).toBeCloseTo(30)
+    expect(valueAt(mind, 18)).toBeCloseTo(50)
+  })
+
+  it('감정을 내리는 지시와 후련함은 양수 자극으로 다시 유지되지 않는다', () => {
+    const mind = makeMind({ baseline: { irritation: 50 } })
+    mind.catharsis('irritation', 0)
+    mind.addDirective(shift(10), 'a', 0)
+    // 후련함 -40은 실제 60초에 걸쳐 풀린다.
+    expect(valueAt(mind, 15)).toBeCloseTo(50 - 30 + 10)
+  })
+
+  it('reset하면 유지 중이던 감정도 남지 않는다', () => {
+    const mind = makeMind({ baseline: { irritation: 5 } })
+    mind.addDirective(shift(60), 'a', 0)
+    mind.reset(at(1))
+    expect(valueAt(mind, 2)).toBe(5)
   })
 })
 

@@ -197,6 +197,8 @@ export const DEFAULT_THRESHOLDS: EmotionThresholds = {
 export const SITUATION_REFERENCE_PER_SHOW_MINUTE = tuned('SITUATION_REFERENCE_PER_SHOW_MINUTE')
 export const SITUATION_FADE_PER_SHOW_MINUTE = tuned('SITUATION_FADE_PER_SHOW_MINUTE')
 export const SITUATION_CAP = tuned('SITUATION_CAP')
+/** 마지막 자극 뒤 감정이 줄지 않고 유지되는 극 중 초 */
+export const EMOTION_HOLD_SHOW_SECONDS = tuned('EMOTION_HOLD_SHOW_SECONDS')
 export const EVENT_REASON_SHOW_SECONDS = tuned('EVENT_REASON_SHOW_SECONDS')
 /** 사건 강도별 감정 배율. 기척(강도 0)은 강도 1의 0.4배다. */
 export const INTENSITY_EMOTION_FACTOR: Record<EventIntensity, number> = {
