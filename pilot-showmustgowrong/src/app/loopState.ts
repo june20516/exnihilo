@@ -68,8 +68,12 @@ export class BroadcastLoop<V extends LoopViewFields> {
   private ended = false
   private currentView: V
 
-  constructor(broadcast: LoopBroadcast<V>) {
+  /** 방송이 한 스텝 돌 때마다 부른다(대본 진행기) */
+  private readonly onStep: (() => void) | undefined
+
+  constructor(broadcast: LoopBroadcast<V>, onStep?: () => void) {
     this.broadcast = broadcast
+    this.onStep = onStep
     this.currentView = broadcast.view()
     this.syncWithView()
   }
@@ -143,6 +147,7 @@ export class BroadcastLoop<V extends LoopViewFields> {
       const inputs = this.broadcast.dropInvalidQueuedInputs(this.queuedInputs)
       this.queuedInputs = []
       this.broadcast.step(inputs)
+      this.onStep?.()
       this.interventionsIssued += inputs.filter(isDirective).length
     }
     this.tickTimers(seconds)

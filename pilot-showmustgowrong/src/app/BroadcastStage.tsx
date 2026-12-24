@@ -230,6 +230,7 @@ export function BroadcastStage({
           <OnAirColumn
             view={view}
             show={show}
+            caption={controls.caption}
             performers={performers}
             onSwitch={(cameraId) => controls.send({ type: 'switch', cameraId })}
             onAimDragStart={studio?.onAimDragStart}

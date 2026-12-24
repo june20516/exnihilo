@@ -10,6 +10,7 @@ import {
   type BroadcastView,
   type ChainLine,
 } from '@/sim/engine'
+import { ScriptRunner, type Caption } from '@/script/scriptRunner'
 import type { BroadcastErrorKind } from './ErrorScreen'
 import { BroadcastLoop, type LoopSnapshot, type Slowmo } from './loopState'
 
@@ -31,6 +32,8 @@ export interface BroadcastLoopControls {
   error: BroadcastError | null
   /** 방송이 끝나면(완료 또는 중단) 채워진다. */
   result: BroadcastResult | null
+  /** 지금 보일 대본 자막. 광고 중에는 null */
+  caption: Caption | null
   slowmo: Slowmo
   interventionOpen: boolean
   interventionSecondsLeft: number
@@ -72,6 +75,7 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
   const loopRef = useRef<BroadcastLoop<BroadcastView> | null>(null)
   const [view, setView] = useState<BroadcastView | null>(null)
   const [snapshot, setSnapshot] = useState<LoopSnapshot>(INITIAL_SNAPSHOT)
+  const [caption, setCaption] = useState<Caption | null>(null)
   const [error, setError] = useState<BroadcastError | null>(null)
   const [result, setResult] = useState<BroadcastResult | null>(null)
 
@@ -79,11 +83,17 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
     // StrictMode 이중 마운트: 먼저 만든 방송은 정리 뒤 도착하면 바로 해제한다.
     let disposed = false
     let broadcast: Broadcast | null = null
+    const script = new ScriptRunner({
+      show: setup.show,
+      performers: [...setup.performers, ...setup.bench],
+      seed: setup.seed,
+    })
     let frameId = 0
     let lastTimestamp: number | null = null
 
     const publish = (loop: BroadcastLoop<BroadcastView>): void => {
       setView(loop.view)
+      setCaption(loop.snapshot().adBreak ? null : script.caption())
       setSnapshot(loop.snapshot())
     }
 
@@ -119,7 +129,7 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
           return
         }
         broadcast = created
-        const loop = new BroadcastLoop(created)
+        const loop = new BroadcastLoop(created, () => script.advance(created.stepReport()))
         loopRef.current = loop
         publish(loop)
         frameId = requestAnimationFrame(onFrame)
@@ -168,6 +178,7 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
     view,
     error,
     result,
+    caption,
     slowmo: snapshot.slowmo,
     interventionOpen: snapshot.interventionOpen,
     interventionSecondsLeft: snapshot.interventionSecondsLeft,

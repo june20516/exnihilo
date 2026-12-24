@@ -2,12 +2,16 @@ import type { CSSProperties, PointerEvent, ReactNode } from 'react'
 import type { CameraDef, PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastView } from '@/sim/engine'
 import type { CameraAimMode } from '@/sim/engineTypes'
+import type { Caption } from '@/script/scriptRunner'
 import { CameraFeedCanvas } from './CameraFeedCanvas'
+import { CaptionBand } from './CaptionBand'
 import { SWITCHER_KEYS, cameraName } from './labels'
 
 interface OnAirColumnProps {
   view: BroadcastView
   show: ShowDef
+  /** 송출 화면에 띄울 대본 자막 */
+  caption: Caption | null
   performers: ReadonlyMap<string, PerformerDef>
   onSwitch(cameraId: string): void
   /** 추적 카메라 화면을 누르면 스튜디오의 출연자에게 끌어 대상을 바꾸기 시작한다. 없으면 끌 수 없다. */
@@ -46,6 +50,19 @@ function trackingTarget(
   return note === null ? target : `${target} · ${note}`
 }
 
+/** 큐시트에서 건 조건부 지시와 발동 여부 한 줄 */
+function StandingOrderLine({ order }: { order: NonNullable<BroadcastView['standingOrder']> }) {
+  return (
+    <span
+      data-testid="standing-order"
+      data-fired={order.fired}
+      className={`block truncate font-bold ${order.fired ? 'text-slate-500' : 'text-amber-300'}`}
+    >
+      조건부 지시 · {order.fired ? '발동함' : '대기 중'} · {order.label}
+    </span>
+  )
+}
+
 /**
  * 송출 쪽 칸들(spec 2절): ON AIR 모니터, 카메라 3대의 미리보기 칸(누르면 그 카메라로 전환), 조작 안내,
  * 개입·광고 버튼. 각 칸은 BroadcastStage grid의 영역(monitor, slots, help, actions)에 놓이고, 배치가
@@ -55,6 +72,7 @@ function trackingTarget(
 export function OnAirColumn({
   view,
   show,
+  caption,
   performers,
   onSwitch,
   onAimDragStart,
@@ -96,7 +114,7 @@ export function OnAirColumn({
           </span>
         </span>
         <span
-          className={`block w-full overflow-hidden rounded-md border border-slate-700 ${
+          className={`@container relative block w-full overflow-hidden rounded-md border border-slate-700 ${
             monitorFills ? 'min-h-0 flex-1' : 'aspect-video'
           }`}
         >
@@ -106,6 +124,7 @@ export function OnAirColumn({
             audienceZone={show.audienceZone}
             performers={performers}
           />
+          <CaptionBand caption={caption} performers={performers} />
         </span>
       </section>
       <div
@@ -180,12 +199,17 @@ export function OnAirColumn({
         style={{ gridArea: 'help', ...dimStyle }}
         className="min-h-0 self-end overflow-hidden rounded-lg bg-slate-900/60 px-2 py-1.5 text-[11px] leading-4 text-slate-400"
       >
+        {view.standingOrder !== null && <StandingOrderLine order={view.standingOrder} />}
         아래 카메라 칸을 누르거나 1·2·3: 카메라 전환(칸 자리는 고정)
         <br />
         클로즈업 카메라(노란 고리)나 화면을 출연자에게 끌기: 대상 바꾸기(공짜)
         <br />
-        출연자·스태프 클릭: 성향과 스탯 보기
-        <br />
+        {view.standingOrder === null && (
+          <>
+            출연자·스태프 클릭: 성향과 스탯 보기
+            <br />
+          </>
+        )}
         Space: 개입(슬로모션 속 지시)
       </p>
       <div style={{ gridArea: 'actions' }}>{actions}</div>

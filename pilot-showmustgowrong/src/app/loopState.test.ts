@@ -394,3 +394,24 @@ describe('BroadcastLoop 종료', () => {
     expect(broadcast.steps).toHaveLength(0)
   })
 })
+
+describe('스텝 알림', () => {
+  it('onStep은 실제로 돈 스텝마다 한 번 불리고 광고 중에는 불리지 않는다', () => {
+    const broadcast = new FakeBroadcast()
+    let calls = 0
+    const loop = new BroadcastLoop(broadcast, () => {
+      calls += 1
+    })
+    for (let i = 0; i < 10; i++) loop.frame(FRAME)
+    expect(broadcast.steps.length).toBeGreaterThan(0)
+    expect(calls).toBe(broadcast.steps.length)
+
+    loop.confirmAd(['reset', 'relief'])
+    for (let i = 0; i < 3; i++) loop.frame(FRAME)
+    expect(loop.snapshot().adBreak).toBe(true)
+    const beforeAd = calls
+    expect(beforeAd).toBe(broadcast.steps.length)
+    for (let i = 0; i < 10; i++) loop.frame(FRAME)
+    expect(calls).toBe(beforeAd)
+  })
+})

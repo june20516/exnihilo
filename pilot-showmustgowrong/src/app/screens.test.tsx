@@ -226,6 +226,7 @@ describe('BroadcastStage 생방송 화면', () => {
   })
 
   const CONTROLS: StageControls = {
+    caption: null,
     slowmo: 'none',
     interventionOpen: false,
     interventionSecondsLeft: 0,
