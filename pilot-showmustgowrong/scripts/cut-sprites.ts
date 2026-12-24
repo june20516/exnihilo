@@ -4,8 +4,8 @@
  * - `npm run sprites -- components`: art-source/sheets/*.png의 흰 배경을 지우고 연결 요소마다 번호를 매겨
  *   art-source/components/<시트>/<번호>.png 와 번호 대조 이미지(_overview.png)를 낸다. 사람이 대조 이미지를 보고
  *   art-source/poses/<출연자>.json 에 포즈별 요소 번호를 적는다.
- * - `npm run sprites -- build`: 포즈 매핑대로 src/assets/performers/<출연자>/<포즈>.png 30장과
- *   art-source/contact-sheet.png(출연자 5행 x 포즈 6열 + 쓰지 않은 요소)를 낸다.
+ * - `npm run sprites -- build`: 포즈 매핑대로 src/assets/performers/<출연자>/<포즈>.png(한 명에 6장)와
+ *   art-source/contact-sheet.png(출연자마다 한 행 x 포즈 6열 + 쓰지 않은 요소)를 낸다.
  *   각 장의 흰 테두리 자체 검사 비율을 출력하고, 1% 이상이면 종료 코드 1로 끝난다.
  *
  * 요소 번호는 1부터, 시트 안 행 우선(위에서 아래, 왼쪽에서 오른쪽) 순서다.
@@ -38,8 +38,8 @@ const CONTACT_SHEET_PATH = join(ROOT, 'art-source/contact-sheet.png')
 const POSES = ['idle', 'laugh', 'angry', 'panic', 'flying', 'fallen'] as const
 type Pose = (typeof POSES)[number]
 
-/** 시트 파일 이름(확장자 제외). 준의 쓰러짐 전용 시트가 따로 있다. */
-const SHEET_IDS = [...PERFORMER_IDS, 'june-fallen'] as const
+/** 시트 파일 이름(확장자 제외). 첫 시트에서 인물이 달라진 포즈는 전용 시트를 따로 두었다. */
+const SHEET_IDS = [...PERFORMER_IDS, 'june-fallen', 'tyler-fall', 'tyler-fallen', 'vasquez-fall', 'vasquez-fallen'] as const
 type SheetId = (typeof SHEET_IDS)[number]
 
 /**

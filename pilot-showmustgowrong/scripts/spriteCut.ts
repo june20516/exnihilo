@@ -17,11 +17,21 @@ export const DEFRINGE_MAX_PASSES = 2
 /** 경계 정리로 알파가 이 값 미만이 되면 사실상 안 보이므로 0(투명)으로 만들어 다음 겹이 안쪽을 보게 한다. */
 const DEFRINGE_CLEAR_ALPHA = 8
 
-export const PERFORMER_IDS = ['rex', 'priya', 'okafor', 'mo', 'june'] as const
+export const PERFORMER_IDS = ['rex', 'priya', 'okafor', 'mo', 'june', 'destiny', 'chet', 'tyler', 'vasquez'] as const
 export type PerformerId = (typeof PERFORMER_IDS)[number]
 
 /** 출연자별 idle 높이(px). 같은 출연자의 다른 포즈는 idle 배율을 그대로 쓴다. */
-export const IDLE_HEIGHT: Record<PerformerId, number> = { rex: 256, priya: 256, okafor: 256, mo: 268, june: 205 }
+export const IDLE_HEIGHT: Record<PerformerId, number> = {
+  rex: 256,
+  priya: 256,
+  okafor: 256,
+  mo: 268,
+  june: 205,
+  destiny: 256,
+  chet: 256,
+  tyler: 250,
+  vasquez: 256,
+}
 
 /** 가장 큰 요소 면적 대비 이 비율 미만인 조각은 먼지로 보고 버린다. */
 export const MIN_AREA_RATIO = 0.02

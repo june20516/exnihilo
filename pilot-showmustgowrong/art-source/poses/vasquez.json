@@ -1,0 +1,8 @@
+{
+  "idle": 1,
+  "laugh": 2,
+  "angry": 3,
+  "panic": 4,
+  "flying": { "sheet": "vasquez-fall", "component": 1, "fitWidthPx": 285 },
+  "fallen": { "sheet": "vasquez-fallen", "component": 1, "fitWidthPx": 262 }
+}
