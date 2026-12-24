@@ -100,7 +100,7 @@ export function hoverTipContent(
 }
 
 /**
- * 고정된 자리에 띄울 호버 설명을 지금 view로 다시 만든다. 장비 상태가 바뀌면 내용이 바뀌고,
+ * 처음 올라간 자리에 띄울 호버 설명을 지금 view로 다시 만든다. 장비 상태가 바뀌면 내용이 바뀌고,
  * 현상이 사라졌거나 설명할 대상이 아니면 null(설명을 닫는다).
  */
 export function resolveHoverTip(

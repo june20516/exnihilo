@@ -304,29 +304,34 @@ test('클로즈업 미리보기 화면에서 출연자에게 끌어도 대상이
   await expect(page.getByTestId('switcher-slot-close')).toHaveAttribute('data-on-air', 'true')
 })
 
-test('출연자를 클릭하면 클로즈업은 그대로 두고 정보 카드를 고정해 띄운다', async ({ page }) => {
+test('출연자에 마우스를 올리면 정보 카드가 보이고, 클릭하면 그 사람을 고른 채 개입이 열린다', async ({ page }) => {
   await openBroadcast(page)
   const host = page.getByTestId('studio-host')
-  await host.click({ position: await actorAnchor(page, 'mo') })
   const card = page.getByTestId('actor-card')
+  await host.hover({ position: await actorAnchor(page, 'mo') })
   await expect(card).toContainText('레슬러')
   await expect(card).toContainText('왜 저러나')
   await expect(page.getByTestId('card-dim')).toBeAttached()
-  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText(
-    '대상 렉스',
-  )
-  // 마우스가 다른 곳에 가도 고정된 카드는 남고, Esc로 닫힌다
-  await page.mouse.move(5, 5)
-  await expect(card).toBeVisible()
-  await page.keyboard.press('Escape')
+
+  await host.click({ position: await actorAnchor(page, 'mo') })
+  const panel = page.getByTestId('intervention-panel')
+  await expect(panel.getByTestId('target-card')).toContainText('모')
+  await expect(panel.getByTestId('directive-flex')).toBeVisible()
   await expect(card).toBeHidden()
-  await expect(page.getByTestId('card-dim')).toHaveCount(0)
+  // 클로즈업 대상은 바뀌지 않는다
+  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText('대상 렉스')
+
+  // 열린 개입 안에서 다른 출연자를 누르면 대상만 바뀐다
+  await host.click({ position: await actorAnchor(page, 'rex') })
+  await expect(panel.getByTestId('directive-stepUp')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
 })
 
-test('정보 카드는 스튜디오 패널 안에 놓이고 다른 곳을 누르면 닫힌다', async ({ page }) => {
+test('정보 카드는 스튜디오 패널 안에 놓이고 마우스가 벗어나면 닫힌다', async ({ page }) => {
   await openBroadcast(page)
   const host = page.getByTestId('studio-host')
-  await host.click({ position: await actorAnchor(page, 'okafor') })
+  await host.hover({ position: await actorAnchor(page, 'okafor') })
   const card = page.getByTestId('actor-card')
   await expect(card).toBeVisible()
   const panel = await page.getByTestId('studio').boundingBox()
@@ -351,7 +356,7 @@ test('가장자리에 가까운 출연자의 정보 카드도 패널 안에 있�
       (await host.getAttribute('data-actor-half-sizes')) ?? '{}',
     )
     const [halfWidth, halfHeight] = halfSizes[actorId]
-    await host.click({ position: anchor })
+    await host.hover({ position: anchor })
     await expect(card).toBeVisible()
     const panel = await page.getByTestId('studio').boundingBox()
     const hostBox = await host.boundingBox()
@@ -366,7 +371,7 @@ test('가장자리에 가까운 출연자의 정보 카드도 패널 안에 있�
     const overlapWidth = Math.min(box.x + box.width, centerX + halfWidth) - Math.max(box.x, centerX - halfWidth)
     const overlapHeight = Math.min(box.y + box.height, centerY + halfHeight) - Math.max(box.y, centerY - halfHeight)
     expect(overlapWidth > 0 && overlapHeight > 0, `${actorId} 카드가 출연자를 덮습니다`).toBe(false)
-    await page.keyboard.press('Escape')
+    await page.mouse.move(5, 5)
     await expect(card).toBeHidden()
   }
 })
@@ -387,7 +392,7 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
       (await host.getAttribute('data-actor-half-sizes')) ?? '{}',
     )
     const [halfWidth, halfHeight] = halfSizes[actorId]
-    await host.click({ position: anchor })
+    await host.hover({ position: anchor })
     await expect(card).toBeVisible()
     const panel = await page.getByTestId('studio').boundingBox()
     const hostBox = await host.boundingBox()
@@ -402,7 +407,7 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
     const overlapWidth = Math.min(box.x + box.width, centerX + halfWidth) - Math.max(box.x, centerX - halfWidth)
     const overlapHeight = Math.min(box.y + box.height, centerY + halfHeight) - Math.max(box.y, centerY - halfHeight)
     expect(overlapWidth > 0 && overlapHeight > 0, `${actorId} 카드가 출연자를 덮습니다`).toBe(false)
-    await page.keyboard.press('Escape')
+    await page.mouse.move(5, 5)
     await expect(card).toBeHidden()
   }
 
@@ -410,14 +415,14 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
   await page.getByRole('button', { name: '송출 화면 크게' }).click()
   await expect(page.getByRole('main')).toHaveAttribute('data-layout', 'onair')
   await expect.poll(async () => (await host.boundingBox())?.width ?? 1000).toBeLessThan(300)
-  await host.click({ position: await actorAnchor(page, 'okafor') })
+  await host.hover({ position: await actorAnchor(page, 'okafor') })
   await expect(card).toBeVisible()
   await expectInViewport(page, 'actor-card')
 })
 
-test('정보 카드를 고정한 뒤 L로 배치를 바꾸면 카드가 닫힌다', async ({ page }) => {
+test('정보 카드가 떠 있을 때 L로 배치를 바꾸면 카드가 닫힌다', async ({ page }) => {
   await openBroadcast(page)
-  await page.getByTestId('studio-host').click({ position: await actorAnchor(page, 'mo') })
+  await page.getByTestId('studio-host').hover({ position: await actorAnchor(page, 'mo') })
   const card = page.getByTestId('actor-card')
   await expect(card).toBeVisible()
   await page.keyboard.press('l')

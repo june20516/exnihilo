@@ -8,13 +8,12 @@ import {
   type MouseEvent,
 } from 'react'
 import { isTextEntry } from '@/kit/tuning'
-import { StudioRenderer, type StudioHit, type StudioMode } from '@/render/StudioRenderer'
+import { StudioRenderer, type StudioMode } from '@/render/StudioRenderer'
 import { clientToCanvas } from '@/render/geometry'
 import type { BroadcastInput, BroadcastSetup, BroadcastView } from '@/sim/engine'
 import { BroadcastStage, type StudioBindings } from './BroadcastStage'
 import { ErrorScreen } from './ErrorScreen'
 import type { ActorCardAnchor } from './ActorCardLayer'
-import type { BodyBox } from './cardPlacement'
 import { resolveHoverTip, type HoverAnchor, type HoverTipState } from './hoverTipContent'
 import type { InterventionTarget } from './interventionTargets'
 import { SWITCHER_KEYS } from './labels'
@@ -22,11 +21,9 @@ import type { Slowmo } from './loopState'
 import { TrendRecorder } from './trendRecorder'
 import { ResultScreen } from './ResultScreen'
 import { focusedActorId, liveSelectedTarget, useStudioFocus } from './studioFocus'
-import { useStudioClick, type StudioClickState } from './studioClick'
+import { useStudioClick, type PersonHit, type StudioClickState } from './studioClick'
 import { useAimDrag } from './useAimDrag'
 import { useBroadcastLoop } from './useBroadcastLoop'
-import { livePinnedAnchor } from './pinnedCard'
-import { usePinnedDismiss } from './usePinnedDismiss'
 
 interface BroadcastScreenProps {
   setup: BroadcastSetup
@@ -74,10 +71,6 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null)
   /** 지금 호버 설명을 띄운 대상("kind:id"). 같은 대상 위의 mousemove는 건너뛴다. */
   const hoverKeyRef = useRef<string | null>(null)
-  /** 출연자·스태프를 클릭해 고정한 정보 설명. 있으면 호버 설명 대신 보인다. */
-  const [pinnedAnchor, setPinnedAnchor] = useState<HoverAnchor | null>(null)
-  /** 마지막 클릭 자리(스튜디오 CSS 좌표). 고정 설명을 그 자리에 띄운다. */
-  const lastClickRef = useRef<{ x: number; y: number; body?: BodyBox }>({ x: 0, y: 0 })
 
   // 렌더러 생명주기. StrictMode 이중 마운트에서는 AbortController로 앞의 생성을 취소한다.
   // 스튜디오 영역 크기가 바뀌면 캔버스를 그 크기로 맞춘다(fitIso로 꽉 채움).
@@ -188,13 +181,17 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   // 개입 중 고른 출연자만 스튜디오에서 밝게 남긴다
   useStudioFocus(rendererRef, focusedActorId(interventionOpen, liveTarget))
 
-  const beginIntervention = useCallback(() => {
-    setSelectedTarget(null)
+  /** 카드 자리(x, y, 몸 상자)는 띄운 순간의 스튜디오 크기로 굳으므로 배치가 바뀌거나 개입이 열리면 호버 카드를 닫는다 */
+  const dismissCards = useCallback(() => {
     hoverKeyRef.current = null
     setHoverAnchor(null)
-    setPinnedAnchor(null)
+  }, [])
+
+  const beginIntervention = useCallback(() => {
+    setSelectedTarget(null)
+    dismissCards()
     openIntervention()
-  }, [openIntervention])
+  }, [dismissCards, openIntervention])
 
   // 키보드: 1·2·3 카메라, Space 개입 열기/닫기, Esc 패널 닫기.
   // 화면이 뜨자마자 누른 키도 놓치지 않도록 리스너는 마운트 때 한 번 붙이고 최신 상태는 effect event로 읽는다.
@@ -248,26 +245,20 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     [viewPhase, adBreak, interventionOpen, activeActorIds],
   )
   const selectFromStudio = useCallback(
-    (hit: Extract<StudioHit, { kind: 'actor' | 'staff' }>) =>
+    (hit: PersonHit) =>
       setSelectedTarget({ kind: hit.kind === 'actor' ? 'performer' : 'staff', id: hit.id }),
     [],
   )
-  const showInfo = useCallback((hit: Extract<StudioHit, { kind: 'actor' | 'staff' }>) => {
-    hoverKeyRef.current = null
-    setHoverAnchor(null)
-    setPinnedAnchor({ hit, ...lastClickRef.current })
-  }, [])
-  const clearInfo = useCallback(() => setPinnedAnchor(null), [])
-  /** 카드 자리(x, y, 몸 상자)는 띄운 순간의 스튜디오 크기로 굳으므로 배치가 바뀌면 고정·호버 카드를 모두 닫는다 */
-  const dismissCards = useCallback(() => {
-    hoverKeyRef.current = null
-    setHoverAnchor(null)
-    clearInfo()
-  }, [clearInfo])
+  const interveneOn = useCallback(
+    (hit: PersonHit) => {
+      beginIntervention()
+      selectFromStudio(hit)
+    },
+    [beginIntervention, selectFromStudio],
+  )
   const clickStudio = useStudioClick(clickState, {
     selectTarget: selectFromStudio,
-    showInfo,
-    clearInfo,
+    openIntervention: interveneOn,
   })
   const trackingCameraIds = useMemo(
     () => new Set(show.cameras.filter((camera) => camera.tracking === true).map((c) => c.id)),
@@ -279,11 +270,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     view,
     clickState,
     send,
-    onDragStart: () => {
-      hoverKeyRef.current = null
-      setHoverAnchor(null)
-      setPinnedAnchor(null)
-    },
+    onDragStart: dismissCards,
   })
   /** 캔버스 좌표 아래의 추적 카메라 표시 id. 없으면 null */
   const trackingCameraAt = (x: number, y: number): string | null => {
@@ -322,9 +309,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     onClick: (event) => {
       if (aimDrag.consumeClick()) return
       const found = studioHitAt(event)
-      if (found === null) return
-      lastClickRef.current = { x: found.x, y: found.y, body: found.body }
-      clickStudio(found.hit)
+      if (found !== null) clickStudio(found.hit)
     },
     onPointerDown: (event) => {
       if (clickState.phase !== 'live' || event.button !== 0) return
@@ -360,12 +345,8 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     },
   }
 
-  // 개입 중이거나 고정한 출연자가 이탈했으면 고정은 없는 것으로 친다(개입 시작 때 상태도 비운다)
-  const livePinned = livePinnedAnchor(pinnedAnchor, view?.actors, interventionOpen)
-  usePinnedDismiss(livePinned !== null, hostRef, clearInfo)
-
-  // 고정한 자리가 있으면 호버는 카드를 바꾸지 않는다. 출연자는 정보 카드, 스태프·장비·현상은 말풍선이다.
-  const tipAnchor = interventionOpen ? null : (livePinned ?? hoverAnchor)
+  // 출연자는 정보 카드, 스태프·장비·현상은 말풍선이다.
+  const tipAnchor = interventionOpen ? null : hoverAnchor
   const actorCard: ActorCardAnchor | null =
     tipAnchor?.hit.kind === 'actor'
       ? { actorId: tipAnchor.hit.id, x: tipAnchor.x, y: tipAnchor.y, body: tipAnchor.body }

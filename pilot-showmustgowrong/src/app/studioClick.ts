@@ -11,10 +11,10 @@ export interface StudioClickState {
   activeActorIds: ReadonlySet<string>
 }
 
-/** selectTarget: 개입 대상으로 고른다. showInfo: 정보 설명을 그 자리에 고정해 띄운다. */
-export type StudioClickResult = 'selectTarget' | 'showInfo' | null
+/** selectTarget: 열린 개입의 대상으로 고른다. openIntervention: 그 사람을 대상으로 개입을 연다. */
+export type StudioClickResult = 'selectTarget' | 'openIntervention' | null
 
-type PersonHit = Extract<StudioHit, { kind: 'actor' | 'staff' }>
+export type PersonHit = Extract<StudioHit, { kind: 'actor' | 'staff' }>
 
 /** 무대에 남은 출연자이거나 스태프인가(이탈한 출연자는 아무것도 하지 않는다). */
 function isAvailablePerson(hit: StudioHit | null, state: StudioClickState): hit is PersonHit {
@@ -24,7 +24,7 @@ function isAvailablePerson(hit: StudioHit | null, state: StudioClickState): hit 
 
 /**
  * 스튜디오 클릭 규칙. 개입 중에는 출연자·스태프가 개입 대상이 되고('selectTarget'),
- * 개입 밖 방송 중에는 그 정보를 고정해 띄운다('showInfo'). 클로즈업 대상은 클릭이 아니라
+ * 개입 밖 방송 중에는 그 사람을 고른 채 개입을 연다('openIntervention'). 정보는 호버로 본다. 클로즈업 대상은 클릭이 아니라
  * 카메라를 끌어 놓아 바꾼다(aimDropInput).
  * 광고 중, 방송 종료 뒤, 이탈한 출연자, 빈 곳(장비·현상 포함)은 아무것도 하지 않는다.
  */
@@ -33,7 +33,7 @@ export function studioClickInput(
   state: StudioClickState,
 ): StudioClickResult {
   if (state.phase !== 'live' || !isAvailablePerson(hit, state)) return null
-  return state.interventionOpen ? 'selectTarget' : 'showInfo'
+  return state.interventionOpen ? 'selectTarget' : 'openIntervention'
 }
 
 /**
@@ -52,26 +52,21 @@ export function aimDropInput(
 
 interface StudioClickHandlers {
   selectTarget(hit: PersonHit): void
-  showInfo(hit: PersonHit): void
-  /** 사람이 아닌 곳을 눌렀을 때(고정한 정보를 닫는다) */
-  clearInfo(): void
+  openIntervention(hit: PersonHit): void
 }
 
-/** studioClickInput의 판정을 대상 선택이나 정보 고정으로 옮기는 클릭 핸들러 */
+/** studioClickInput의 판정을 대상 선택이나 개입 열기로 옮기는 클릭 핸들러 */
 export function useStudioClick(
   state: StudioClickState,
-  { selectTarget, showInfo, clearInfo }: StudioClickHandlers,
+  { selectTarget, openIntervention }: StudioClickHandlers,
 ): (hit: StudioHit | null) => void {
   return useCallback(
     (hit: StudioHit | null) => {
       const result = studioClickInput(hit, state)
-      if (result === null || !isAvailablePerson(hit, state)) {
-        clearInfo()
-        return
-      }
+      if (result === null || !isAvailablePerson(hit, state)) return
       if (result === 'selectTarget') selectTarget(hit)
-      else showInfo(hit)
+      else openIntervention(hit)
     },
-    [state, selectTarget, showInfo, clearInfo],
+    [state, selectTarget, openIntervention],
   )
 }

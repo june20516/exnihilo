@@ -204,13 +204,7 @@ export function OnAirColumn({
         <br />
         클로즈업 카메라(노란 고리)나 화면을 출연자에게 끌기: 대상 바꾸기(공짜)
         <br />
-        {view.standingOrder === null && (
-          <>
-            출연자·스태프 클릭: 성향과 스탯 보기
-            <br />
-          </>
-        )}
-        Space: 개입(슬로모션 속 지시)
+        출연자·스태프: 올려 두면 정보, 클릭하면 바로 개입(Space: 대상 없이 개입)
       </p>
       <div style={{ gridArea: 'actions' }}>{actions}</div>
     </>

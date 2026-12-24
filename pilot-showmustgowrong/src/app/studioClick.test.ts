@@ -10,9 +10,9 @@ const LIVE: StudioClickState = {
 const REX: StudioHit = { kind: 'actor', id: 'rex' }
 
 describe('studioClickInput', () => {
-  it('개입 밖 방송 중에 출연자나 스태프를 누르면 정보를 고정해 띄운다(클로즈업은 바꾸지 않는다)', () => {
-    expect(studioClickInput(REX, LIVE)).toBe('showInfo')
-    expect(studioClickInput({ kind: 'staff', id: 'cameraOperator' }, LIVE)).toBe('showInfo')
+  it('개입 밖 방송 중에 출연자나 스태프를 누르면 그 사람으로 개입을 연다', () => {
+    expect(studioClickInput(REX, LIVE)).toBe('openIntervention')
+    expect(studioClickInput({ kind: 'staff', id: 'cameraOperator' }, LIVE)).toBe('openIntervention')
   })
 
   it('개입 중에 출연자나 스태프를 누르면 대상을 고른다', () => {
