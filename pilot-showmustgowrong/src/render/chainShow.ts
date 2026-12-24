@@ -40,6 +40,8 @@ export interface ChainShowTiming {
 export const LANDED_SECONDS = 0.6
 /** 밀린 번짐이 이보다 많으면 그만큼 빨리 넘긴다 */
 const COMFORTABLE_BACKLOG = 2
+/** 아무리 밀려도 간격은 이 비율보다 짧아지지 않는다. 더 빠르면 읽을 수 없다 */
+const MIN_PACE_RATIO = 0.5
 
 /** 엔진의 연쇄를 사람이 알아볼 속도로 재생한다. 반응은 1/60초마다 번져 그대로 그리면 한꺼번에 뜬다. */
 export class ChainShowPlayer {
@@ -93,7 +95,7 @@ class ChainPlayback {
 
   private play(chain: MyChainView): void {
     const backlog = chain.links.length - this.linkAges.length
-    const pace = this.timing.hopSeconds / Math.max(1, backlog - COMFORTABLE_BACKLOG)
+    const pace = this.timing.hopSeconds * Math.max(MIN_PACE_RATIO, 1 / Math.max(1, backlog - COMFORTABLE_BACKLOG))
     // 신호를 막 띄웠으면 그것도 한 박자 보인 뒤에 넘어간다
     const beat = Math.min(this.cueAge, this.linkAges[this.linkAges.length - 1])
     if (backlog > 0) {

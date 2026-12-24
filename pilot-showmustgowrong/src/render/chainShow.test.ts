@@ -36,8 +36,18 @@ describe('ChainShowPlayer', () => {
     const player = new ChainShowPlayer(TIMING)
     const long = chain(Array.from({ length: 21 }, (_, index) => `사람${index}`))
     player.advance(long, 0)
-    for (let i = 0; i < 180; i++) player.advance(long, 1 / 60)
+    // 제 간격(0.3초)이면 6초 걸린다
+    for (let i = 0; i < 270; i++) player.advance(long, 1 / 60)
     expect(player.advance(long, 0)?.links).toHaveLength(21)
+  })
+
+  it('아무리 밀려도 한 단계를 읽을 최소 시간은 보인다', () => {
+    const player = new ChainShowPlayer(TIMING)
+    const long = chain(Array.from({ length: 60 }, (_, index) => `사람${index}`))
+    player.advance(long, 0)
+    player.advance(long, TIMING.hopSeconds)
+    expect(player.advance(long, TIMING.hopSeconds * 0.4)?.links).toHaveLength(2)
+    expect(player.advance(long, TIMING.hopSeconds * 0.2)?.links).toHaveLength(3)
   })
 
   it('번짐을 다 보인 뒤에 합계 → 날아감 → 꽂힘 → 끝 순서로 간다', () => {

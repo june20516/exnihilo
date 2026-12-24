@@ -63,3 +63,46 @@ body,
     animation: none;
   }
 }
+
+.corner-title {
+  animation: corner-title var(--corner-title-seconds) ease-in-out both;
+}
+
+.corner-changed {
+  animation: chain-landed 0.6s ease-out;
+}
+
+@keyframes corner-title {
+  0% {
+    transform: translateX(-100%);
+  }
+  12%,
+  88% {
+    transform: none;
+    visibility: visible;
+  }
+  100% {
+    transform: translateX(100%);
+    visibility: hidden;
+  }
+}
+
+@keyframes corner-title-still {
+  0%,
+  99% {
+    visibility: visible;
+  }
+  100% {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .corner-title {
+    animation-name: corner-title-still;
+  }
+
+  .corner-changed {
+    animation: none;
+  }
+}

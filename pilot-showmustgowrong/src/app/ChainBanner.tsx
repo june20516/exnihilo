@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { CHAIN_FLIGHT_REAL_SECONDS } from '@/content/balance'
 import type { ChainShow } from '@/render/chainShow'
-import { chainPath, chainTextSize, formatGain, shakeStyle } from './chainText'
+import { chainPath, chainTextSize, formatGain } from './chainText'
 
 const GOLD = '#FFD23F'
 const GRAY = '#B6BECB'
@@ -21,8 +21,8 @@ export function ChainBanner({ show }: { show: ChainShow }) {
     <div
       data-testid="chain-banner"
       data-phase={show.phase}
-      className="chain-shake pointer-events-none absolute inset-x-2 top-16 text-center font-black leading-tight"
-      style={{ ...shakeStyle(show), color: lines.color }}
+      className="pointer-events-none absolute inset-x-2 top-16 text-center font-black leading-tight"
+      style={{ color: lines.color }}
     >
       <div key={`${show.chainId}-${show.links.length}-${show.phase}`} className="chain-pop chain-outline break-keep">
         <div style={{ fontSize: size * PATH_SIZE_RATIO }}>{lines.top}</div>

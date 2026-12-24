@@ -411,9 +411,9 @@ export const TUNABLES: readonly TunableDef[] = [
       positive: true,
       label: '개입 슬로모션 속도',
       unit: '배',
-      defaultValue: 0.2,
+      defaultValue: 0.1,
       range: 'ratio',
-      description: '개입 중 몸 시간이 흐르는 빠르기. 0.2면 몸 1초가 실제 5초다.',
+      description: '개입과 자동 슬로모션 중 몸 시간이 흐르는 빠르기. 0.1이면 몸 1초가 실제 10초다.',
     },
     {
       key: 'INTERVENTION_REAL_SECONDS',
@@ -501,6 +501,14 @@ export const TUNABLES: readonly TunableDef[] = [
       unit: '배',
       defaultValue: 0.6,
       description: '즉석 개그 동안 지루함이 새로 쌓이는 양에 곱한다.',
+    },
+    {
+      key: 'CORNER_TITLE_REAL_SECONDS',
+      positive: true,
+      label: '코너 제목 시간',
+      unit: '실제 초',
+      defaultValue: 2.4,
+      description: '코너가 바뀔 때 제목 띠가 화면을 가로지르는 시간.',
     },
   ]),
 
@@ -724,6 +732,15 @@ export const TUNABLES: readonly TunableDef[] = [
 
   ...group('내 연쇄', [
     {
+      key: 'CHAIN_SPEED',
+      positive: true,
+      label: '연쇄 슬로모션 속도',
+      unit: '배',
+      defaultValue: 0.5,
+      range: 'ratio',
+      description: '내 연쇄가 번지는 동안 몸 시간이 흐르는 빠르기. 1이면 느려지지 않는다.',
+    },
+    {
       key: 'CHAIN_SETTLE_BODY_SECONDS',
       positive: true,
       label: '연쇄 끝 대기',
@@ -736,15 +753,15 @@ export const TUNABLES: readonly TunableDef[] = [
       positive: true,
       label: '번짐 간격',
       unit: '실제 초',
-      defaultValue: 0.35,
-      description: '한꺼번에 번져도 화면에는 이 간격으로 하나씩 보여 준다.',
+      defaultValue: 0.7,
+      description: '한꺼번에 번져도 화면에는 이 간격으로 하나씩 보여 준다. 많이 밀리면 절반까지 줄어든다.',
     },
     {
       key: 'CHAIN_RESULT_REAL_SECONDS',
       positive: true,
       label: '결과 글자 시간',
       unit: '실제 초',
-      defaultValue: 0.9,
+      defaultValue: 2,
       description: '연쇄가 끝난 뒤 합계(또는 피식, 화면 밖)가 머무는 시간.',
     },
     {
@@ -770,14 +787,14 @@ export const TUNABLES: readonly TunableDef[] = [
       unit: '비율',
       defaultValue: 0.15,
       range: 'ratio',
-      description: '번질 때마다 글자와 흔들림이 처음 크기의 이만큼씩 커진다(0이면 그대로).',
+      description: '번질 때마다 글자 크기와 스튜디오 흔들림이 처음 크기의 이만큼씩 커진다(0이면 그대로).',
     },
     {
       key: 'CHAIN_SHAKE_PX',
       label: '흔들림 크기',
       unit: 'px',
       defaultValue: 4,
-      description: '번질 때 글자와 스튜디오가 흔들리는 폭(0이면 흔들리지 않음).',
+      description: '번질 때 스튜디오가 흔들리는 폭(0이면 흔들리지 않음).',
     },
   ]),
 

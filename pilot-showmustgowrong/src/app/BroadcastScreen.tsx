@@ -36,6 +36,7 @@ function isAbortError(error: unknown): boolean {
 
 const STUDIO_MODES: Record<Slowmo, StudioMode> = {
   none: 'live',
+  chain: 'live',
   intervention: 'intervention',
   auto: 'auto',
 }

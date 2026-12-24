@@ -6,6 +6,7 @@ import { ActorCardLayer, type ActorCardAnchor } from './ActorCardLayer'
 import { AdPanel } from './AdPanel'
 import { ChainBanner, FlyingTotal } from './ChainBanner'
 import { shakeStyle } from './chainText'
+import { CornerTitle } from './CornerTitle'
 import { HoverTip } from './HoverTip'
 import { sourceName, type HoverTipState } from './hoverTipContent'
 import { EventLog, TOP_BAND_HEIGHT, TopBand } from './Hud'
@@ -260,7 +261,10 @@ export function BroadcastStage({
           className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl"
         >
           {view !== null && slowmo === 'intervention' && !adBreak && (
-            <InterventionBadge secondsLeft={controls.interventionSecondsLeft} />
+            <InterventionBadge
+              cornerLabel={show.corners[view.cornerIndex].label}
+              secondsLeft={controls.interventionSecondsLeft}
+            />
           )}
           {view !== null && slowmo === 'auto' && !adBreak && (
             <AutoSlowmoBadge
@@ -269,6 +273,13 @@ export function BroadcastStage({
                   ? `자동 슬로모션 · ${GAUGE_LABELS[alertGauge]} 게이지 위험`
                   : '자동 슬로모션 · 큰 사고'
               }
+            />
+          )}
+          {view !== null && (
+            <CornerTitle
+              key={view.cornerIndex}
+              label={show.corners[view.cornerIndex].label}
+              order={view.cornerIndex + 1}
             />
           )}
           {chainShow !== null && <ChainBanner show={chainShow} />}
@@ -371,8 +382,14 @@ function BroadcastButtons({ view, controls, onBeginIntervention }: BroadcastButt
   )
 }
 
-/** 개입 중 스튜디오 위: 느려진 배율과 남은 선택 시간을 크게(spec 8.2) */
-function InterventionBadge({ secondsLeft }: { secondsLeft: number }) {
+interface InterventionBadgeProps {
+  /** 지금 코너. 개입 중에는 위 띠가 흐려져 여기서도 보인다 */
+  cornerLabel: string
+  secondsLeft: number
+}
+
+/** 개입 중 스튜디오 위: 지금 코너, 느려진 배율, 남은 선택 시간을 크게(spec 8.2) */
+function InterventionBadge({ cornerLabel, secondsLeft }: InterventionBadgeProps) {
   return (
     <div
       data-testid="slowmo-badge"
@@ -381,6 +398,7 @@ function InterventionBadge({ secondsLeft }: { secondsLeft: number }) {
       <span className="rounded-full bg-red-600 px-3 py-1 text-lg font-black">
         SLOW ×1/{Math.round(1 / INTERVENTION_SPEED)}
       </span>
+      <span className="text-xl font-black text-amber-200">{cornerLabel}</span>
       <span
         data-testid="intervention-seconds"
         className="text-3xl font-black tabular-nums text-amber-300"

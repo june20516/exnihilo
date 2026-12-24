@@ -95,11 +95,16 @@ export function TopBand({
           <span className="text-sm font-bold text-slate-400">/ {formatShowEnd(show)}</span>
         </span>
       </section>
+      {/* key가 바뀌면 튀어 오르는 움직임이 다시 시작된다 */}
       <div
+        key={corner.id}
         data-testid="corner"
-        className="shrink-0 rounded-lg border-2 border-amber-200 bg-amber-400 px-3 py-1 text-base font-black text-slate-950 shadow-[2px_2px_0_#000]"
+        className="corner-changed flex shrink-0 flex-col items-center rounded-lg border-2 border-amber-200 bg-amber-400 px-3 py-0.5 leading-none font-black text-slate-950 shadow-[2px_2px_0_#000]"
       >
-        {corner.label} {view.cornerIndex + 1}/{show.corners.length}
+        <span className="text-[11px]">
+          코너 {view.cornerIndex + 1}/{show.corners.length}
+        </span>
+        <span className="text-xl leading-tight">{corner.label}</span>
       </div>
       <LayoutToggle mode={layout} onSelect={onLayoutChange} />
     </header>

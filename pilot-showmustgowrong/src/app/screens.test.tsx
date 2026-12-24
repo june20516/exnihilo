@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render as mount, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { vi, type MockInstance } from 'vitest'
-import { AUTO_SLOWMO_GAUGE_RATIO } from '@/content/balance'
+import { AUTO_SLOWMO_GAUGE_RATIO, INTERVENTION_SPEED } from '@/content/balance'
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import type { ChainShow } from '@/render/chainShow'
@@ -320,12 +320,19 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).toContain('data-testid="viewers"')
     expect(html).toContain('data-testid="viewers-trend"')
     expect(html).toContain('data-testid="broadcast-time"')
-    expect(html).toMatch(/data-testid="corner"[^>]*>[^<]*오프닝 1\/3/)
+    expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/코너 1\/3\s+오프닝/)
     expect(html).toMatch(/data-testid="on-air-label"[^>]*>[^<]*카메라 2 클로즈업 · 대상 렉스/)
     expect(count(html, /data-testid="camera-preview"/g)).toBe(3)
     expect(html).toContain('data-testid="intervene-button"')
     expect(html).toContain('data-testid="ad-button"')
     expect(html).toContain('data-testid="event-log"')
+  })
+
+  it('코너가 바뀌면 그 코너의 제목이 크게 뜬다', () => {
+    const titleOf = (cornerIndex: 0 | 1) =>
+      /data-testid="corner-title".*?<\/section>/.exec(render({ view: { ...baseView, cornerIndex } }))?.[0]
+    expect(titleOf(0)).toContain('오프닝')
+    expect(titleOf(1)).toContain('게스트 토크')
   })
 
   it('지시로 고정된 클로즈업은 ON AIR와 미리보기 이름표에 고정과 되돌리는 법을 쓴다', () => {
@@ -390,7 +397,9 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).not.toContain('data-testid="event-log"')
     expect(count(html, /data-testid="misfire-chance"/g)).toBe(1)
     expect(count(html, /30%/g)).toBe(1)
-    expect(html).toContain('SLOW ×1/5')
+    expect(html).toContain(`SLOW ×1/${Math.round(1 / INTERVENTION_SPEED)}`)
+    // 위 띠가 흐려져도 지금 코너를 알 수 있다
+    expect(html).toMatch(/data-testid="slowmo-badge".*오프닝/)
     expect(html).toContain('8.6')
     expect(html).toContain('내성 1 소모 · 누적 피로 +1')
   })

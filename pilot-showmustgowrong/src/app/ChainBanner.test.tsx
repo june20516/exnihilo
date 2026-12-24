@@ -55,6 +55,12 @@ describe('ChainBanner', () => {
     expect(text(show(['모', '오카포', '렉스']))).toBe('모 → 오카포 → 렉스3연쇄! +3.2만 명')
   })
 
+  it('읽을 수 있게 글자는 흔들지 않는다', () => {
+    const chain = show(['모', '렉스'])
+    chain.links[1].age = 0.02
+    expect(renderToStaticMarkup(<ChainBanner show={chain} />)).not.toContain('chain-shake')
+  })
+
   it('송출되지 않은 번짐은 화면 밖이라고 알린다', () => {
     const chain = show(['모', '렉스'])
     chain.links[1].onAir = false

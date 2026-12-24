@@ -187,6 +187,7 @@ export const SOOTHE_AMOUNT = tuned('SOOTHE_AMOUNT')
 /** 코너가 감정 하나를 빨리·천천히 쌓이게 하는 배율(큐시트 spec 2.3) */
 export const CORNER_GAIN_FAST = tuned('CORNER_GAIN_FAST')
 export const CORNER_GAIN_SLOW = tuned('CORNER_GAIN_SLOW')
+export const CORNER_TITLE_REAL_SECONDS = tuned('CORNER_TITLE_REAL_SECONDS')
 export const INTERVENTION_SPEED = tuned('INTERVENTION_SPEED')
 export const INTERVENTION_REAL_SECONDS = tuned('INTERVENTION_REAL_SECONDS')
 export const AUTO_SLOWMO_REAL_SECONDS = tuned('AUTO_SLOWMO_REAL_SECONDS')
@@ -271,6 +272,7 @@ export const INTENSE_EMIT_INTENSITY: Intensity = 3
 export const TREND_WINDOW_BODY_SECONDS = tuned('TREND_WINDOW_BODY_SECONDS')
 
 /** 내가 일으킨 연쇄의 끝과 화면 효과(my-chain spec 4절) */
+export const CHAIN_SPEED = tuned('CHAIN_SPEED')
 export const CHAIN_SETTLE_BODY_SECONDS = tuned('CHAIN_SETTLE_BODY_SECONDS')
 export const CHAIN_HOP_REAL_SECONDS = tuned('CHAIN_HOP_REAL_SECONDS')
 export const CHAIN_RESULT_REAL_SECONDS = tuned('CHAIN_RESULT_REAL_SECONDS')

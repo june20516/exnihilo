@@ -35,8 +35,9 @@ test('고른 코너가 방송의 코너 순서로 나온다', async ({ page }) =
   await startBroadcast(page)
   await expect(page.getByTestId('standing-order')).toContainText('누가 크게 화내면')
   const corner = page.getByTestId('corner')
-  for (const label of ['오프닝 1/3', '즉석 개그 2/3', '폭로 토크 3/3']) {
+  for (const label of ['코너 1/3오프닝', '코너 2/3즉석 개그', '코너 3/3폭로 토크']) {
     await expect(corner).toHaveText(label, { timeout: 10_000 })
+    await expect(page.getByTestId('corner-title')).toContainText(label.slice('코너 1/3'.length))
   }
 })
 

@@ -1,13 +1,14 @@
 import {
   AD_BREAK_REAL_SECONDS,
   AUTO_SLOWMO_REAL_SECONDS,
+  CHAIN_SPEED,
   INTERVENTION_REAL_SECONDS,
   INTERVENTION_SPEED,
   MAX_FRAME_REAL_SECONDS,
 } from '@/content/balance'
 import { Clock } from '@/sim/clock'
 import type { AdEffect } from '@/sim/director'
-import type { AutoSlowmo, BroadcastInput, Phase } from '@/sim/engineTypes'
+import type { AutoSlowmo, BroadcastInput, MyChainView, Phase } from '@/sim/engineTypes'
 
 /** 개입으로 세는 입력. 스위처와 클로즈업 대상 바꾸기(track)는 공짜다(spec 3.1). */
 function isDirective(input: BroadcastInput): boolean {
@@ -18,6 +19,7 @@ function isDirective(input: BroadcastInput): boolean {
 export interface LoopViewFields {
   phase: Phase
   autoSlowmo: AutoSlowmo | null
+  myChain: { state: MyChainView['state']; links: readonly unknown[] } | null
 }
 
 /** 루프가 돌리는 방송. 실제로는 Broadcast이고, 테스트에서는 가짜로 바꾼다. */
@@ -30,10 +32,17 @@ export interface LoopBroadcast<V extends LoopViewFields> {
   dropInvalidQueuedInputs(inputs: readonly BroadcastInput[]): BroadcastInput[]
 }
 
-export type Slowmo = 'none' | 'auto' | 'intervention'
+export type Slowmo = 'none' | 'chain' | 'auto' | 'intervention'
+
+const SPEEDS: Record<Slowmo, number> = {
+  none: 1,
+  chain: CHAIN_SPEED,
+  auto: INTERVENTION_SPEED,
+  intervention: INTERVENTION_SPEED,
+}
 
 export interface LoopSnapshot {
-  /** 'intervention'은 플레이어가 연 개입 때문에 느려진 것이다. */
+  /** 'intervention'은 플레이어가 연 개입, 'chain'은 번지고 있는 내 연쇄 때문에 느려진 것이다. */
   slowmo: Slowmo
   interventionOpen: boolean
   interventionSecondsLeft: number
@@ -47,7 +56,7 @@ export interface LoopSnapshot {
 
 /**
  * 생방송 화면의 실시간 루프(React와 무관). 매 프레임 실제 경과 시간을 받아
- * 속도 상태(평상시, 자동 슬로모션, 개입, 광고 패널, 광고 중)에 맞게 Clock을 돌리고
+ * 속도 상태(평상시, 내 연쇄, 자동 슬로모션, 개입, 광고 패널, 광고 중)에 맞게 Clock을 돌리고
  * 나온 스텝 수만큼 broadcast.step을 부른다. 보낸 입력은 다음 스텝에 한 번만 들어간다.
  */
 export class BroadcastLoop<V extends LoopViewFields> {
@@ -140,7 +149,7 @@ export class BroadcastLoop<V extends LoopViewFields> {
       return this.refresh()
     }
 
-    this.clock.speed = this.isSlowed() ? INTERVENTION_SPEED : 1
+    this.clock.speed = SPEEDS[this.slowmo()]
     const steps = this.clock.advance(seconds)
     for (let index = 0; index < steps && this.broadcast.phase === 'live'; index++) {
       // Ruling 35: 그사이 이탈한 출연자에게 간 지시·track은 넘기기 전에 버린다.
@@ -170,11 +179,13 @@ export class BroadcastLoop<V extends LoopViewFields> {
   private slowmo(): Slowmo {
     if (this.interventionOpen) return 'intervention'
     if (this.autoSlowmoSecondsLeft > 0) return 'auto'
+    if (this.isMyChainSpreading()) return 'chain'
     return 'none'
   }
 
-  private isSlowed(): boolean {
-    return this.slowmo() !== 'none'
+  private isMyChainSpreading(): boolean {
+    const { myChain } = this.currentView
+    return myChain !== null && myChain.state === 'running' && myChain.links.length > 1
   }
 
   private tickTimers(seconds: number): void {
