@@ -1,4 +1,5 @@
 import type {
+  StandingOrderDef,
   EmotionId,
   EquipmentDef,
   GaugeKind,
@@ -30,6 +31,8 @@ export interface BroadcastSetup {
   staff: StaffDef[]
   equipment: EquipmentDef[]
   seed: number
+  /** 큐시트에서 건 조건부 지시 */
+  standingOrder?: StandingOrderDef
 }
 
 /** 출연자 지시가 지금 이어받을 사고(spec Plan B1 3.3) */
@@ -206,6 +209,8 @@ export interface BroadcastView {
   /** 광고 외적 세팅으로 투입할 수 있는 대기 출연자 수. 0이면 UI가 그 효과를 막는다. */
   benchLeft: number
   fatigue: number
+  /** 큐시트에서 건 조건부 지시. 걸지 않았으면 null */
+  standingOrder: { label: string; fired: boolean } | null
 }
 
 export interface ChainLine {

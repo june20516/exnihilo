@@ -197,6 +197,24 @@ export interface CornerDef {
   emotionGain: EmotionGain | null
 }
 
+export type StandingOrderCondition =
+  | { kind: 'fall' }
+  | { kind: 'event'; event: 'noise' | 'anger' | 'laughter'; min: Intensity; by: 'anyone' | 'performer' }
+  | { kind: 'silence'; min: Intensity }
+
+/** 조건부 지시 카드. 조건이 처음 맞으면 카메라를 한 번 바꾼다 */
+export interface StandingOrderDef {
+  id: string
+  /** 카드 문장 */
+  label: string
+  when: StandingOrderCondition
+  cameraId: string
+  /** true면 조건을 일으킨 출연자를 그 카메라의 대상으로 잡는다 */
+  follow: boolean
+  /** 발동 로그. follow면 {target} 계열 토큰을 쓴다 */
+  line: string
+}
+
 /** 자동 PD가 쓰는 컷 규칙. 카메라 id는 ShowDef.cameras 안에 있어야 한다. */
 export interface AutoCutDef {
   /** 평소 컷 순서(카메라 id). 추적 카메라 차례마다 대상을 다음 출연자로 넘긴다 */

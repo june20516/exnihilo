@@ -7,7 +7,8 @@
  *   종료 코드를 정하는 것은 오류와 로그 공백뿐이고 나머지 기준은 "기록"이다. 아무것도 누르지 않는 방송은 실제
  *   플레이가 아니므로 균형의 기준으로 쓰지 않는다(emotion-control spec 6절).
  * - `npm run sim -- --styles`: 플레이 방식 6가지(src/sim/playStyles.ts)를 시드 12개로 돌려 견준다.
- * - `npm run sim -- --combos`: 기본을 뺀 코너 순서 19가지를 시드 10개씩 자동 PD로 돌린다. 오류와 로그 공백만 판정한다.
+ * - `npm run sim -- --combos`: 기본을 뺀 코너 순서 19가지를 시드 10개씩 자동 PD로 돌리고, 기본 코너에
+ *   조건부 지시 5장을 하나씩 건다. 오류, 로그 공백, 한 번도 발동하지 않는 카드만 판정한다.
  * - `npm run sim -- --fixed`: 고정 와이드 방송만 돌리고 같은 기준으로 본다.
  * - `npm run sim -- --log <seed> [june]`(june은 인자 어디에 있어도 된다): 그 자동 PD 방송의 전체 로그를 극 중 시각, 줄 종류, ×N과 함께 출력한다.
  *   `--fixed`와 함께 쓰면 고정 와이드 방송의 로그다.
@@ -24,6 +25,7 @@ import { fork } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Lineup } from '@/content/lineup'
+import type { ShowDef, StandingOrderDef } from '@/content/types'
 import type { LogLine } from '@/sim/engine'
 import type { BroadcastMetrics } from '@/sim/livingMetrics'
 import type { PlayStyle } from '@/sim/playStyles'
@@ -75,6 +77,7 @@ console.log(
 const { formatShowClock } = await import('@/app/labels')
 const { JUNE_LINEUP, LINEUP } = await import('@/content/lineup')
 const { DEFAULT_CUE_SHEET, stageShow } = await import('@/content/cueSheet')
+const { STANDING_ORDERS } = await import('@/content/standingOrders')
 const { TALK_SHOW, TALK_SHOW_TEMPLATE } = await import('@/content/talkShow')
 const { Broadcast } = await import('@/sim/engine')
 const { AUTO_DIRECTOR_INTERVAL_STEPS, AutoDirector } = await import('@/sim/autoDirector')
@@ -107,10 +110,21 @@ const MODE_LABELS: Record<CameraMode, string> = {
 interface RunResult {
   metrics: BroadcastMetrics
   lines: LogLine[]
+  orderFired: boolean
 }
 
-async function runNoInput(lineup: Lineup, seed: number, mode: CameraMode, show = TALK_SHOW): Promise<RunResult> {
-  const broadcast = await Broadcast.create({ show, ...lineup, seed })
+interface CueOptions {
+  show?: ShowDef
+  standingOrder?: StandingOrderDef
+}
+
+async function runNoInput(
+  lineup: Lineup,
+  seed: number,
+  mode: CameraMode,
+  { show = TALK_SHOW, standingOrder }: CueOptions = {},
+): Promise<RunResult> {
+  const broadcast = await Broadcast.create({ show, ...lineup, seed, standingOrder })
   try {
     const performerOrder = lineup.performers.map((performer) => performer.id)
     const director = mode === 'auto' ? new AutoDirector(show, performerOrder) : null
@@ -121,6 +135,7 @@ async function runNoInput(lineup: Lineup, seed: number, mode: CameraMode, show =
     return {
       metrics: measureFinishedBroadcast(broadcast, lineup.performers),
       lines: broadcast.logLines(),
+      orderFired: broadcast.view().standingOrder?.fired ?? false,
     }
   } finally {
     broadcast.dispose()
@@ -209,8 +224,9 @@ async function runStyleShard(shard: number): Promise<StyleRun[]> {
 const COMBO_SEEDS = SEEDS.slice(0, 10)
 
 interface ComboRun {
-  corners: string
+  name: string
   metrics: BroadcastMetrics
+  orderFired: boolean
 }
 
 /** 기본 큐시트를 뺀 코너 순서 전부 */
@@ -221,12 +237,25 @@ function otherCornerPairs(): [string, string][] {
     .filter((pair) => pair.join() !== DEFAULT_CUE_SHEET.corners.join())
 }
 
+interface Combo extends CueOptions {
+  name: string
+}
+
+function combos(): Combo[] {
+  const byCorners = otherCornerPairs().map((pair) => ({
+    name: pair.join(' → '),
+    show: stageShow(TALK_SHOW_TEMPLATE, pair),
+  }))
+  const byOrder = STANDING_ORDERS.map((standingOrder) => ({ name: standingOrder.label, standingOrder }))
+  return [...byCorners, ...byOrder]
+}
+
 async function runComboShard(shard: number): Promise<ComboRun[]> {
-  const plays = otherCornerPairs().flatMap((corners) => COMBO_SEEDS.map((seed) => ({ corners, seed })))
+  const plays = combos().flatMap((combo) => COMBO_SEEDS.map((seed) => ({ combo, seed })))
   const runs: ComboRun[] = []
-  for (const { corners, seed } of shardOf(plays, shard)) {
-    const { metrics } = await runNoInput(LINEUP, seed, 'auto', stageShow(TALK_SHOW_TEMPLATE, corners))
-    runs.push({ corners: corners.join(' → '), metrics })
+  for (const { combo, seed } of shardOf(plays, shard)) {
+    const { metrics, orderFired } = await runNoInput(LINEUP, seed, 'auto', combo)
+    runs.push({ name: combo.name, metrics, orderFired })
   }
   return runs
 }
@@ -354,22 +383,31 @@ async function compareStyles(): Promise<void> {
   if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
 }
 
-/** 코너 조합마다 고장이 없는지 본다. 터짐과 중단은 기록만 한다 */
+/** 코너 조합과 조건부 지시마다 고장이 없는지 본다. 터짐과 중단은 기록만 한다 */
 async function verifyCombos(): Promise<void> {
   const runs = await forkShards<ComboRun>('combos')
-  console.log(`\n== 코너 조합, 기본 라인업, 시드 ${COMBO_SEEDS.length}개 무입력 자동 PD ==`)
-  console.log(formatRow(['중단', '공백(s)', '큰 터짐']) + ' | 조합')
-  for (const corners of otherCornerPairs().map((pair) => pair.join(' → '))) {
-    const metrics = runs.filter((run) => run.corners === corners).map((run) => run.metrics)
+  console.log(`\n== 코너 조합과 조건부 지시, 기본 라인업, 시드 ${COMBO_SEEDS.length}개 무입력 자동 PD ==`)
+  console.log(formatRow(['중단', '공백(s)', '큰 터짐', '발동']) + ' | 조합')
+  const silentOrders: string[] = []
+  for (const { name, standingOrder } of combos()) {
+    const played = runs.filter((run) => run.name === name)
+    const metrics = played.map((run) => run.metrics)
+    const firedCount = played.filter((run) => run.orderFired).length
+    if (standingOrder !== undefined && firedCount === 0) silentOrders.push(name)
     console.log(
       formatRow([
         `${metrics.filter((run) => run.halted).length}/${metrics.length}`,
         Math.max(...metrics.map((run) => run.maxGapRealSeconds)).toFixed(2),
         average(metrics.map((run) => run.bigBursts)).toFixed(1),
-      ]) + ` | ${corners}`,
+        standingOrder === undefined ? '-' : `${firedCount}/${played.length}`,
+      ]) + ` | ${name}`,
     )
   }
   if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
+  for (const name of silentOrders) {
+    console.error(`한 번도 발동하지 않은 조건부 지시: ${name}`)
+    process.exitCode = 1
+  }
 }
 
 function formatLogLine(line: LogLine): string {

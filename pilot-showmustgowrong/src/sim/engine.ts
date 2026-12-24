@@ -48,7 +48,7 @@ import type {
   StaffDirectiveDef,
 } from '@/content/types'
 import { tuned } from '@/content/tuning'
-import { validateShow } from '@/content/validate'
+import { validateShow, validateStandingOrder } from '@/content/validate'
 import { createRng, nextFloat, type RngState } from '@/kit/rng'
 import { BroadcastScore, inFrame, viewersTrendOf } from './broadcast'
 import { CameraRig, type DirectedAim } from './cameraRig'
@@ -62,7 +62,7 @@ import {
   type LifeMember,
   type StageRecord,
 } from './life'
-import { eventNoun } from './narration'
+import { eventNoun, fillTemplate } from './narration'
 import { LifeActions, type ActionOptions, type ActionResult, type LineInput } from './lifeActions'
 import {
   EventLog,
@@ -101,6 +101,7 @@ import {
   type Involvement,
   type InvolvementMap,
 } from './takeover'
+import { StandingOrderWatch } from './standingOrder'
 import { NO_TARGET, StageLocator, type Emitter, type Target } from './targeting'
 import { type FloorPoint, floorDistance, type Vec3, yawBetween } from './vec'
 
@@ -207,6 +208,10 @@ export class Broadcast {
   /** 출연자(라인업·벤치) id. 연쇄 줄의 주인공이 출연자인지 가른다. */
   private readonly performerIds = new Set<string>()
 
+  private readonly standingOrder: StandingOrderWatch | null
+  /** 직전 스텝까지 넘어져 있던 출연자 id */
+  private readonly tumblingIds = new Set<string>()
+
   private rng: RngState
   private stepCount = 0
   /** cameraSubjects 캐시. step()이 시작될 때 비운다. */
@@ -248,6 +253,7 @@ export class Broadcast {
   private constructor(setup: BroadcastSetup, physics: PhysicsWorld) {
     this.setup = setup
     this.physics = physics
+    this.standingOrder = setup.standingOrder === undefined ? null : new StandingOrderWatch(setup.standingOrder)
     this.silenceThresholds = INTENSITIES.map((intensity) => ({
       intensity,
       steps: showSecondsToSteps(SILENCE_SHOW_SECONDS[intensity], setup.show),
@@ -323,6 +329,7 @@ export class Broadcast {
       setup.staff,
       setup.equipment,
     )
+    if (setup.standingOrder !== undefined) errors.push(...validateStandingOrder(setup.standingOrder, setup.show))
     if (errors.length > 0) throw new ShowValidationError(errors)
     if (setup.performers.length > setup.show.homeSpots.length) {
       throw new Error(
@@ -396,6 +403,8 @@ export class Broadcast {
     const aired = this.scoreAiredEvents()
     // 7. 정적
     this.updateSilence(aired)
+    // 7-1. 조건부 지시(시작 행동, 물리, 반응, 정적까지 이번 스텝의 일을 모두 본다)
+    this.checkStandingOrder()
     // 8. 초 단위 집계
     if ((this.stepCount + 1) % STEPS_PER_SECOND === 0) this.score.tickSecond(this.silenceLevel())
 
@@ -450,6 +459,10 @@ export class Broadcast {
       adsLeft: this.director.adsLeft,
       benchLeft: this.benchQueue.length,
       fatigue: this.director.fatigue,
+      standingOrder:
+        this.standingOrder === null
+          ? null
+          : { label: this.standingOrder.def.label, fired: this.standingOrder.fired },
     }
   }
 
@@ -871,6 +884,40 @@ export class Broadcast {
     for (const member of this.cast.active()) {
       if (member.def.tags.includes(start.tag)) this.executeAction(member, start.action, null)
     }
+  }
+
+  /** 조건이 처음 맞으면 카메라를 바꾼다. 플레이어 입력이 아니므로 비용도 입력 기록도 없다(큐시트 spec 3.2). */
+  private checkStandingOrder(): void {
+    const falls = this.collectFalls()
+    if (this.standingOrder === null) return
+    const activeIds = this.cast.active().map((member) => member.def.id)
+    const fired = this.standingOrder.check({ events: this.currentEvents, falls, activeIds })
+    if (fired === null) return
+    const { cameraId, line } = this.standingOrder.def
+    const { targetId } = fired
+    if (targetId !== null) this.rig.setTarget(cameraId, targetId)
+    this.onAirCameraId = cameraId
+    this.addLine({
+      text: targetId === null ? line : fillTemplate(line, { target: this.names[targetId] }),
+      kind: 'staff',
+      depth: 1,
+      eventId: null,
+      actorId: targetId,
+      position: this.requireCamera(cameraId).position,
+    })
+  }
+
+  /** 이번 스텝에 넘어지기 시작한 활동 출연자 */
+  private collectFalls(): string[] {
+    const falls: string[] = []
+    for (const member of this.cast.active()) {
+      const { id } = member.def
+      const { tumbling } = this.cast.placement(member)
+      if (tumbling && !this.tumblingIds.has(id)) falls.push(id)
+      if (tumbling) this.tumblingIds.add(id)
+      else this.tumblingIds.delete(id)
+    }
+    return falls
   }
 
   private stepPhysics(): void {

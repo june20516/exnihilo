@@ -17,6 +17,7 @@ import {
   type ReactionDef,
   type ShowDef,
   type StaffDef,
+  type StandingOrderDef,
   type TargetSelector,
 } from './types'
 
@@ -300,6 +301,16 @@ function checkDirectiveEffect(
  * 오류 메시지 목록을 돌려준다. 빈 배열이면 통과. performers는 무대와 대기 출연자를 합친 전체다.
  * tunables는 조정 항목 정의다(spec Plan B1 1.4: 모든 기본값이 자기 범위 안). 테스트가 잘못된 정의를 넣을 수 있게 인자로 받는다.
  */
+/** 조건부 지시가 그 쇼에 있는 카메라를 쓰고, 따라가는 카드는 추적 카메라를 쓰는지 본다 */
+export function validateStandingOrder(order: StandingOrderDef, show: ShowDef): string[] {
+  const camera = show.cameras.find(({ id }) => id === order.cameraId)
+  if (camera === undefined) return [`조건부 지시 오류: 없는 카메라 ${order.cameraId} (${order.id})`]
+  if (order.follow && camera.tracking !== true) {
+    return [`조건부 지시 오류: ${order.cameraId}는 추적 카메라가 아님 (${order.id})`]
+  }
+  return []
+}
+
 export function validateShow(
   show: ShowDef,
   performers: PerformerDef[],
