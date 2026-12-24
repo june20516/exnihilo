@@ -9,6 +9,8 @@
  * - `npm run sim -- --styles`: 플레이 방식 6가지(src/sim/playStyles.ts)를 시드 12개로 돌려 견준다.
  * - `npm run sim -- --combos`: 기본을 뺀 코너 순서 19가지를 시드 10개씩 자동 PD로 돌리고, 기본 코너에
  *   조건부 지시 5장을 하나씩 건다. 오류, 로그 공백, 한 번도 발동하지 않는 카드만 판정한다.
+ * - `npm run sim -- --castings`: 모든 사람(그림을 기다리는 새 출연자 포함)을 돌아가며 네 자리에 앉혀 시드 5개씩 자동 PD로
+ *   돌린다. 오류와 로그 공백만 판정한다.
  * - `npm run sim -- --fixed`: 고정 와이드 방송만 돌리고 같은 기준으로 본다.
  * - `npm run sim -- --log <seed> [june]`(june은 인자 어디에 있어도 된다): 그 자동 PD 방송의 전체 로그를 극 중 시각, 줄 종류, ×N과 함께 출력한다.
  *   `--fixed`와 함께 쓰면 고정 와이드 방송의 로그다.
@@ -16,7 +18,7 @@
  *   쓰지 못한 조정값이 있으면 목록을 출력하고 종료 코드 2로 끝난다.
  *
  * 검증은 자식 프로세스 4개(내부 인자 `--job <라인업 번호>:<방식>` 또는 `--job styles:<조각 번호>`,
- * `--job combos:<조각 번호>`)로 나눠 동시에
+ * `--job combos:<조각 번호>`, `--job castings:<조각 번호>`)로 나눠 동시에
  * 돌리고, 출력과 판정은 부모가 정해진 순서로 한다.
  *
  * 조정값은 앱 모듈을 불러올 때 한 번 풀리므로, 앱 모듈은 조정값을 globalThis에 둔 뒤 동적 import한다.
@@ -76,6 +78,9 @@ console.log(
 
 const { formatShowClock } = await import('@/app/labels')
 const { JUNE_LINEUP, LINEUP } = await import('@/content/lineup')
+const { NEWCOMERS } = await import('@/content/newcomers')
+const { PEOPLE } = await import('@/content/people')
+const { castLineup } = await import('@/content/seats')
 const { DEFAULT_CUE_SHEET, stageShow } = await import('@/content/cueSheet')
 const { STANDING_ORDERS } = await import('@/content/standingOrders')
 const { TALK_SHOW, TALK_SHOW_TEMPLATE } = await import('@/content/talkShow')
@@ -189,7 +194,7 @@ function shardOf<Item>(items: readonly Item[], shard: number): Item[] {
 }
 
 /** 조각을 모두 동시에 돌려 결과를 합친다 */
-async function forkShards<Run>(name: 'styles' | 'combos'): Promise<Run[]> {
+async function forkShards<Run>(name: 'styles' | 'combos' | 'castings'): Promise<Run[]> {
   const shards = Array.from({ length: SHARD_COUNT }, (_, shard) => forkJob<Run>(`${name}:${shard}`))
   return (await Promise.all(shards)).flat()
 }
@@ -260,6 +265,39 @@ async function runComboShard(shard: number): Promise<ComboRun[]> {
   return runs
 }
 
+const CASTING_SEEDS = SEEDS.slice(0, 5)
+
+interface CastingRun {
+  name: string
+  metrics: BroadcastMetrics
+}
+
+/** 명단에서 간격마다 한 칸씩 밀며 여섯 명을 뽑는다. 간격이 달라 늘 같은 사람끼리 만나지 않는다 */
+const CASTING_STRIDES = [1, 2, 4]
+
+function castings(): NamedLineup[] {
+  const everyone = [...PEOPLE, ...NEWCOMERS]
+  return CASTING_STRIDES.flatMap((stride) =>
+    everyone.map((_, start) => {
+      const picked = Array.from({ length: 6 }, (_, order) => everyone[(start + order * stride) % everyone.length])
+      const [host, panel, guest, challenger, ...bench] = picked
+      return {
+        name: picked.map(({ shortName }) => shortName).join(', '),
+        lineup: { ...LINEUP, ...castLineup({ host, panel, guest, challenger }, bench) },
+      }
+    }),
+  )
+}
+
+async function runCastingShard(shard: number): Promise<CastingRun[]> {
+  const plays = castings().flatMap((casting) => CASTING_SEEDS.map((seed) => ({ casting, seed })))
+  const runs: CastingRun[] = []
+  for (const { casting, seed } of shardOf(plays, shard)) {
+    runs.push({ name: casting.name, metrics: (await runNoInput(casting.lineup, seed, 'auto')).metrics })
+  }
+  return runs
+}
+
 /** 자식 프로세스: 조각 하나를 돌려 결과를 부모에게 보낸다 */
 async function runJob(job: string): Promise<void> {
   const [lineupIndex, mode] = job.split(':')
@@ -269,6 +307,10 @@ async function runJob(job: string): Promise<void> {
   }
   if (lineupIndex === 'combos') {
     process.send?.(await runComboShard(Number(mode)))
+    return
+  }
+  if (lineupIndex === 'castings') {
+    process.send?.(await runCastingShard(Number(mode)))
     return
   }
   const { lineup } = LINEUPS[Number(lineupIndex)]
@@ -410,6 +452,26 @@ async function verifyCombos(): Promise<void> {
   }
 }
 
+/** 누구를 어디에 앉혀도 고장이 없는지 본다. 재미와 균형은 판정하지 않는다 */
+async function verifyCastings(): Promise<void> {
+  const runs = await forkShards<CastingRun>('castings')
+  console.log(`\n== 자리 배치, 시드 ${CASTING_SEEDS.length}개 무입력 자동 PD ==`)
+  console.log(formatRow(['중단', '공백(s)', '큰 터짐', '깊이', '줄']) + ' | MC, 패널, 게스트, 도전자, 대기, 대기')
+  for (const { name } of castings()) {
+    const metrics = runs.filter((run) => run.name === name).map((run) => run.metrics)
+    console.log(
+      formatRow([
+        `${metrics.filter((run) => run.halted).length}/${metrics.length}`,
+        Math.max(...metrics.map((run) => run.maxGapRealSeconds)).toFixed(2),
+        average(metrics.map((run) => run.bigBursts)).toFixed(1),
+        average(metrics.map((run) => run.maxChainDepth)).toFixed(1),
+        average(metrics.map((run) => run.lineCount)).toFixed(0),
+      ]) + ` | ${name}`,
+    )
+  }
+  if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
+}
+
 function formatLogLine(line: LogLine): string {
   const repeat = line.repeat > 1 ? ` ×${line.repeat}` : ''
   const indent = '  '.repeat(Math.max(0, line.depth - 1))
@@ -440,4 +502,5 @@ if (jobIndex >= 0) await runJob(cliArgs[jobIndex + 1])
 else if (logArgs) await printLog(logArgs.seed, logArgs.june, cameraMode)
 else if (cliArgs.includes('--styles')) await compareStyles()
 else if (cliArgs.includes('--combos')) await verifyCombos()
+else if (cliArgs.includes('--castings')) await verifyCastings()
 else await verifyAll(cameraMode)

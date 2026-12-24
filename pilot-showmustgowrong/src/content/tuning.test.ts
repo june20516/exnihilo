@@ -6,6 +6,8 @@ import { JUNE_MIND } from './minds/june'
 import { MO_MIND } from './minds/mo'
 import { OKAFOR_MIND } from './minds/okafor'
 import { PRIYA_MIND } from './minds/priya'
+import { DESTINY_MIND } from './minds/destiny'
+import { VASQUEZ_MIND } from './minds/vasquez'
 import { REX_MIND } from './minds/rex'
 import { TUNABLES, TUNING_CONSTRAINTS, scaledRange, tuned } from './tuning'
 import type { MindDef, SensitivityDef, Situation } from './types'
@@ -84,6 +86,11 @@ const OTHER_KEYS = [
   'AUTO_MIN_HOLD_BODY_SECONDS',
   'EMOTE_BODY_SECONDS',
   'TREND_WINDOW_BODY_SECONDS',
+  'mind.chet.excitement.impact.amount',
+  'mind.tyler.anxiety.noise.amount',
+  'mind.tyler.anxiety.anger.amount',
+  'mind.tyler.anxiety.darkness.amount',
+  'mind.vasquez.drugs.perSecond',
 ] as const
 
 type SituationKind = Situation['kind']
@@ -105,6 +112,9 @@ const MIND_KEYS: [string, readonly SensitivityDef[], string, SituationKind, Rate
   ['mind.june.chatter.silence.fadePerShowMinute', JUNE_MIND.sensitivities, 'chatter', 'silence', 'fadePerShowMinute'],
   ['mind.june.anxiety.nearTag.perShowMinute', JUNE_MIND.sensitivities, 'anxiety', 'nearTag', 'perShowMinute'],
   ['mind.june.boredom.silence.perShowMinute', JUNE_MIND.sensitivities, 'boredom', 'silence', 'perShowMinute'],
+  ['mind.destiny.jealousy.offScreen.perShowMinute', DESTINY_MIND.sensitivities, 'jealousy', 'offScreen', 'perShowMinute'],
+  ['mind.destiny.jealousy.offScreen.fadePerShowMinute', DESTINY_MIND.sensitivities, 'jealousy', 'offScreen', 'fadePerShowMinute'],
+  ['mind.vasquez.showmanship.closeUp.perShowMinute', VASQUEZ_MIND.sensitivities, 'showmanship', 'closeUp', 'perShowMinute'],
 ]
 
 /** 0이면 고장 나는 항목(tuning.ts 머리 주석의 규칙) */
@@ -134,6 +144,10 @@ const POSITIVE_KEYS: readonly string[] = [
   'AD_BREAK_REAL_SECONDS',
   // 콘텐츠 검증이 0을 거부한다
   ...MIND_KEYS.map(([key]) => key),
+  'mind.chet.excitement.impact.amount',
+  'mind.tyler.anxiety.noise.amount',
+  'mind.tyler.anxiety.anger.amount',
+  'mind.tyler.anxiety.darkness.amount',
 ]
 
 function situationRate(

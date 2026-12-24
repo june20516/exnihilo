@@ -12,6 +12,7 @@ import { COMMON_EMOTIONS, SEATS } from './types'
 import { COMMON_HABITS } from './commonMind'
 import { stageShow } from './cueSheet'
 import { LINEUP } from './lineup'
+import { NEWCOMERS } from './newcomers'
 import { PEOPLE } from './people'
 import { castLineup } from './seats'
 import { actionOnly } from '@/test-support/fixtureEffect'
@@ -80,6 +81,9 @@ function usedPhenomena(): string[] {
   }
   return kinds
 }
+
+/** 섭외할 수 있는 사람과 그림을 기다리는 새 출연자 */
+const EVERYONE = [...PEOPLE, ...NEWCOMERS]
 
 describe('토크쇼 콘텐츠', () => {
   it('validateShow를 통과한다', () => {
@@ -222,13 +226,13 @@ describe('토크쇼 콘텐츠', () => {
 
     it('같은 줄이 두 번 나오지 않는다', () => {
       const shared = scriptLines.flatMap((line) => ('text' in line ? [line.text] : []))
-      const own = PEOPLE.flatMap(({ lines }) => (lines === undefined ? [] : allTexts(lines)))
+      const own = EVERYONE.flatMap(({ lines }) => (lines === undefined ? [] : allTexts(lines)))
       const texts = [...shared, ...own]
       expect(texts.filter((text, index) => texts.indexOf(text) !== index)).toEqual([])
     })
   })
 
-  describe.each(PEOPLE.map((person) => [person.name, person] as const))('%s의 대사', (_name, { lines }) => {
+  describe.each(EVERYONE.map((person) => [person.name, person] as const))('%s의 대사', (_name, { lines }) => {
     it('코너마다 여는 말 하나와 할 말 셋, 수습과 버벅임을 정한 수만큼 갖는다', () => {
       if (lines === undefined) throw new Error('대사가 없습니다')
       const cornerIds = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool].map(({ id }) => id)
@@ -243,8 +247,8 @@ describe('토크쇼 콘텐츠', () => {
 
   it('누구를 어느 자리에 앉혀도 콘텐츠 검증을 통과한다', () => {
     // 한 칸씩 돌려 앉히면 모두가 모든 자리에 한 번씩 앉는다
-    for (let turn = 0; turn < PEOPLE.length; turn++) {
-      const [host, panel, guest, challenger, ...bench] = PEOPLE.map((_, index) => PEOPLE[(index + turn) % PEOPLE.length])
+    for (let turn = 0; turn < EVERYONE.length; turn++) {
+      const [host, panel, guest, challenger, ...bench] = EVERYONE.map((_, index) => EVERYONE[(index + turn) % EVERYONE.length])
       const { performers, bench: waiting } = castLineup({ host, panel, guest, challenger }, bench)
       expect(validateShow(TALK_SHOW, [...performers, ...waiting], LINEUP.staff, LINEUP.equipment)).toEqual([])
     }
