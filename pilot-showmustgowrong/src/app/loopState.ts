@@ -99,13 +99,18 @@ export class BroadcastLoop<V extends LoopViewFields> {
     if (isDirective(input)) this.interventionOpen = false
   }
 
-  /** 이미 열려 있으면 남은 시간을 그대로 둔다(대상만 바꾸는 클릭). */
+  /** 이미 열려 있으면 아무 일도 하지 않는다. */
   openIntervention(): void {
     if (this.ended || this.adBreak || this.adPending || this.adPanelOpen || this.interventionOpen) {
       return
     }
     this.interventionOpen = true
     this.interventionSecondsLeft = INTERVENTION_REAL_SECONDS
+  }
+
+  /** 열려 있는 개입에서 다른 사람을 골랐다. 그 사람에게 새로 개입한 것으로 보고 시간을 처음부터 센다. */
+  restartIntervention(): void {
+    if (this.interventionOpen) this.interventionSecondsLeft = INTERVENTION_REAL_SECONDS
   }
 
   closeIntervention(): void {

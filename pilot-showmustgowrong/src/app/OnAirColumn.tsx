@@ -30,6 +30,9 @@ interface OnAirColumnProps {
   /** 추적 카메라 화면을 누르면 스튜디오의 출연자에게 끌어 대상을 바꾸기 시작한다. 없으면 끌 수 없다. */
   onAimDragStart?(cameraId: string, event: PointerEvent<HTMLElement>): void
   monitor?: MonitorBindings
+  /** 개입 중인가. 크게 볼 때 송출 화면을 어둡게 하고 고른 출연자만 밝게 남긴다 */
+  intervening?: boolean
+  focusedActorId?: string | null
   /** 출연자 정보 카드가 송출 화면에 떠 있는가. 나머지를 흐리게 하는 덮개 위로 올린다 */
   monitorRaised?: boolean
   /** 맨 아래 개입·광고 버튼 */
@@ -109,6 +112,8 @@ export function OnAirColumn({
   onSwitch,
   onAimDragStart,
   monitor,
+  intervening = false,
+  focusedActorId = null,
   monitorRaised = false,
   actions,
   previews,
@@ -134,7 +139,7 @@ export function OnAirColumn({
         onClick={monitor?.onClick}
         onMouseMove={monitor?.onMouseMove}
         onMouseLeave={monitor?.onMouseLeave}
-        // 크게 볼 때는 개입 중에도 여기서 사람을 고르므로 흐리지 않는다
+        // 크게 볼 때는 고른 출연자를 밝게 남겨야 하므로 칸을 통째로 흐리지 않고 그림 안에서 어둡게 한다
         style={{ gridArea: 'monitor', ...(monitorFills ? undefined : dimStyle) }}
         className={`${monitorRaised ? 'relative z-[13]' : ''} flex min-h-0 min-w-0 flex-col gap-1.5 rounded-xl border-2 border-red-500 bg-slate-900 p-2 text-left shadow-[0_0_14px_rgba(239,68,68,0.35)]`}
       >
@@ -163,6 +168,8 @@ export function OnAirColumn({
             audienceZone={show.audienceZone}
             performers={performers}
             crt={monitorFills}
+            intervening={monitorFills && intervening}
+            focusedActorId={focusedActorId}
             ref={monitor?.feedRef}
           />
           <CaptionBand caption={caption} performers={performers} />

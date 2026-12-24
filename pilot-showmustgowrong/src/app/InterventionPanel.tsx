@@ -93,7 +93,7 @@ export function InterventionPanel({
       </ul>
       {current === undefined ? (
         <p className="rounded-lg border-2 border-dashed border-slate-700 p-3 text-xs leading-5 text-slate-400">
-          스튜디오의 출연자나 카메라 감독을 누르거나 위에서 고르면(글자 키) 대상 카드가 열립니다.
+          화면의 출연자나 스튜디오의 카메라 감독을 누르거나 위에서 고르면(글자 키) 대상 카드가 열립니다.
         </p>
       ) : (
         <TargetCard option={current} onDirect={onDirect} cardRef={cardRef} />

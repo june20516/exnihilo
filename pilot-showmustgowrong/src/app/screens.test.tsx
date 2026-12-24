@@ -254,6 +254,7 @@ describe('BroadcastStage 생방송 화면', () => {
     adBreakSecondsLeft: 0,
     send: noop,
     openIntervention: noop,
+    restartIntervention: noop,
     closeIntervention: noop,
     startAd: noop,
     cancelAd: noop,
