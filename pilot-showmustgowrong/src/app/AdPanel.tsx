@@ -49,7 +49,7 @@ export function AdPanel({ benchLeft, onConfirm, onCancel }: AdPanelProps) {
           >
             <div className="font-bold">{title}</div>
             <div className="text-xs text-neutral-300">
-              {blocked ? '투입할 대기 게스트가 없습니다' : description}
+              {blocked ? '투입할 대기 출연자가 없습니다' : description}
             </div>
           </button>
         )

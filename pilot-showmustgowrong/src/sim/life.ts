@@ -21,6 +21,7 @@ import type {
   ActionDef,
   BurstAction,
   EmotionDef,
+  EmotionGain,
   EmotionId,
   HabitDef,
   MindDef,
@@ -49,6 +50,8 @@ export interface LifeMember {
   z: number
   /** 화면(방송)에 잡히고 있는가 */
   onAir: boolean
+  /** 송출 중인 추적 카메라가 따라붙어 있는가 */
+  closeUp: boolean
   /** 넘어짐·날아감·이동 중이거나 마지막 행동 뒤 잠깐이라 버릇과 터짐을 미루는가(L5) */
   resting: boolean
   /** NEAR_RADIUS 안 다른 활동 출연자의 태그 */
@@ -61,22 +64,28 @@ export interface LifeContext {
   members: readonly LifeMember[]
   /** 로그에 마지막으로 줄이 새로 생긴 스텝(재촉 판정용). 묶여 repeat만 오른 것은 치지 않는다(Ruling 14) */
   lastLineStep: number
+  /** 지금 코너의 감정 배율 */
+  gain?: EmotionGain | null
 }
 
 export type { HabitTargetResolved }
 
+export interface BurstOutput {
+  type: 'burst'
+  actorId: string
+  emotion: EmotionDef
+  size: 'small' | 'big'
+  burst: BurstAction
+  intense: boolean
+  cause: PhenomenonEvent | null
+  top: Reason[]
+  /** 이 터짐이 속할 내 연쇄. 엔진이 정한다 */
+  chainId?: number
+}
+
 export type LifeOutput =
   | { type: 'stage'; actorId: string; emotion: EmotionDef; stage: 1 | 2 }
-  | {
-      type: 'burst'
-      actorId: string
-      emotion: EmotionDef
-      size: 'small' | 'big'
-      burst: BurstAction
-      intense: boolean
-      cause: PhenomenonEvent | null
-      top: Reason[]
-    }
+  | BurstOutput
   | {
       type: 'habit'
       actorId: string
@@ -85,12 +94,26 @@ export type LifeOutput =
       cause: PhenomenonEvent | null
     }
 
+/** 엇나간 터뜨리기가 옮기는 터짐 단계 */
+export type BurstSizeShift = -1 | 0 | 1
+export type ReleaseSize = 'fizzle' | 'small' | 'big'
+
+const RELEASE_SIZES: readonly ReleaseSize[] = ['fizzle', 'small', 'big']
+
+/** 터뜨리기 지시의 크기: 쌓인 단계 그대로이고, 엇나가면 한 단계 옮긴다(양 끝에서 멈춘다) */
+export function releaseSize(stage: Stage, sizeShift: BurstSizeShift): ReleaseSize {
+  const index = Math.min(RELEASE_SIZES.length - 1, Math.max(0, stage + sizeShift))
+  return RELEASE_SIZES[index]
+}
+
 export interface BurstRecord {
   step: number
   actorId: string
   emotion: EmotionId
   size: 'small' | 'big'
   stage2Step: number | null
+  /** 저절로가 아니라 터뜨리기 지시로 났는가. 엇나가 커지면 2단계를 거치지 않고도 크게 터진다 */
+  directed: boolean
 }
 
 /** 감정이 단계에 올라간 기록. 진입 줄은 쿨다운으로 생략될 수 있지만 기록은 모든 진입을 남긴다 */
@@ -231,12 +254,13 @@ export class StudioLife {
     events: readonly PhenomenonEvent[],
     perceivers: readonly Perceiver[],
     step: number,
+    gain: EmotionGain | null = null,
   ): void {
     for (const event of events) {
       for (const perceiver of perceivers) {
         const actor = this.actors.get(perceiver.id)
         if (!actor || !perceives(event, perceiver)) continue
-        actor.mind.perceive(event, targetsSelf(event, perceiver.id), step)
+        actor.mind.perceive(event, targetsSelf(event, perceiver.id), step, gain)
         if (event.targetId === perceiver.id && hasResponder(actor.def.habits, event)) {
           actor.pendingResponse = event
         }
@@ -259,13 +283,30 @@ export class StudioLife {
     return state.outputs
   }
 
-  addDirective(
+  /** 지시로 감정을 바꾸고, 움직였는지 돌려준다. 그 감정이 없는 출연자는 움직이지 않는다. */
+  addDirective(actorId: string, shift: MoodShift, label: string, step: number): boolean {
+    const mind = this.actors.get(actorId)?.mind
+    if (mind === undefined || !mind.emotions.some(({ id }) => id === shift.emotion)) return false
+    return mind.addDirective(shift, label, step)
+  }
+
+  /**
+   * 지시로 감정을 지금 쌓인 만큼 터뜨린다. 저절로 터질 때와 같은 출력을 내고 감정을 비우며, 난수는 쓰지 않는다.
+   * 쌓인 것이 없어 싱겁게 끝나면 null이다. 연쇄가 이어지게 원인은 가장 큰 사건 이유로 한다.
+   */
+  release(
     actorId: string,
-    shifts: readonly MoodShift[],
-    label: string,
+    emotion: EmotionId,
+    sizeShift: BurstSizeShift,
     step: number,
-  ): void {
-    this.actors.get(actorId)?.mind.addDirective(shifts, label, step)
+  ): BurstOutput | null {
+    const actor = this.actors.get(actorId)
+    if (!actor || !actor.def.bursts[emotion]) return null
+    const size = releaseSize(actor.mind.stage(emotion), sizeShift)
+    if (size === 'fizzle') return null
+    const cause = actor.mind.topEvent(emotion)
+    const roll: BurstRoll = { def: this.emotionDef(actor, emotion), size }
+    return { ...this.burstOutput(actorId, actor, roll, step, true), cause }
   }
 
   /** 재정비: 감정·후련함·단계·버릇 시계·응답 대기·쿨다운을 모두 처음으로 돌린다 */
@@ -346,11 +387,12 @@ export class StudioLife {
     for (const { member, actor } of present) {
       const situations: ActiveSituations = {
         onAir: member.onAir,
+        closeUp: member.closeUp,
         silence: context.silence,
         nearTags: member.nearTags,
         showTraits: this.show.traits,
       }
-      for (const change of actor.mind.advance(situations, context.step)) {
+      for (const change of actor.mind.advance(situations, context.step, context.gain)) {
         if (change.to <= change.from || change.to === 0) continue
         this.stageEntries.push({ step: context.step, actorId: member.id, emotion: change.emotion, stage: change.to })
         const emotion = this.emotionDef(actor, change.emotion)
@@ -400,7 +442,8 @@ export class StudioLife {
     actor: Actor,
     { def: emotion, size }: BurstRoll,
     step: number,
-  ): LifeOutput {
+    directed = false,
+  ): BurstOutput {
     const burstDef = actor.def.bursts[emotion.id]
     const source = size === 'big' ? burstDef.big : burstDef.small
     const top = actor.mind.topReasons(emotion.id, LIFE_TOP_REASON_COUNT)
@@ -417,6 +460,7 @@ export class StudioLife {
       emotion: emotion.id,
       size,
       stage2Step: actor.mind.stage2Since(emotion.id),
+      directed,
     })
     if (size === 'big') {
       actor.mind.catharsis(emotion.id, step)

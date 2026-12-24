@@ -83,6 +83,8 @@ export const IMPACT_SPEED: Record<Intensity, number> = { 1: 3, 2: 6, 3: 9 }
 export const MASS_DENSITY: Record<Weight, number> = { light: 0.6, normal: 1, heavy: 1.8 }
 export const CAPSULE = { halfHeight: 0.5, radius: 0.35 }
 export const STAND_UP_SECONDS = 1.5
+/** 바닥에 닿아 있어도 이보다 빨리(m/s) 솟는 중이면 뛰어오르는 것이지 넘어진 것이 아니다 */
+export const FALLEN_MAX_RISE_SPEED = 1
 export const SETTLED_SPEED = 0.5
 /** 일어설 때 다른 actor·장비와 띄우는 최소 간격(m) */
 export const STAND_UP_CLEARANCE = 0.02
@@ -113,6 +115,8 @@ export const INTENSITY_POINTS: Record<Intensity, number> = { 1: 1, 2: 3, 3: 9 }
 /** 같은 현상 반복 횟수별 신선도. 배열을 넘어서면 마지막 값을 유지한다. */
 export const NOVELTY: readonly number[] = [1, 0.5, 0.25]
 export const CHAIN_BONUS_PER_DEPTH = tuned('CHAIN_BONUS_PER_DEPTH')
+/** 터짐에서 이어지지 않은 강도 1 사건의 점수 배율. 큰 점수는 감정이 터질 때 나온다. */
+export const MINOR_EVENT_FACTOR = tuned('MINOR_EVENT_FACTOR')
 export const PRESENCE_MULTIPLIER: Record<1 | 2 | 3, number> = { 1: 1, 2: 1.25, 3: 1.5 }
 export const VIEWERS_START = tuned('VIEWERS_START')
 export const VIEWERS_PER_POINT = tuned('VIEWERS_PER_POINT')
@@ -174,6 +178,16 @@ export const MISFIRE_CAP = tuned('MISFIRE_CAP')
 /** 엇나감으로 올라갈 수 있는 emit 강도 상한 */
 export const MISFIRE_MAX_INTENSITY = 3
 export const OVERDO_MULTIPLIER = tuned('OVERDO_MULTIPLIER')
+/** 어색하게 엇나간 부추기기가 올리는 양의 비율 */
+export const AWKWARD_GOAD_RATIO = 0.5
+/** 부추기기가 상대의 감정을 올리는 양 */
+export const GOAD_AMOUNT = tuned('GOAD_AMOUNT')
+/** 달래기가 자기 감정을 내리는 양 */
+export const SOOTHE_AMOUNT = tuned('SOOTHE_AMOUNT')
+/** 코너가 감정 하나를 빨리·천천히 쌓이게 하는 배율(큐시트 spec 2.3) */
+export const CORNER_GAIN_FAST = tuned('CORNER_GAIN_FAST')
+export const CORNER_GAIN_SLOW = tuned('CORNER_GAIN_SLOW')
+export const CORNER_TITLE_REAL_SECONDS = tuned('CORNER_TITLE_REAL_SECONDS')
 export const INTERVENTION_SPEED = tuned('INTERVENTION_SPEED')
 export const INTERVENTION_REAL_SECONDS = tuned('INTERVENTION_REAL_SECONDS')
 export const AUTO_SLOWMO_REAL_SECONDS = tuned('AUTO_SLOWMO_REAL_SECONDS')
@@ -197,6 +211,8 @@ export const DEFAULT_THRESHOLDS: EmotionThresholds = {
 export const SITUATION_REFERENCE_PER_SHOW_MINUTE = tuned('SITUATION_REFERENCE_PER_SHOW_MINUTE')
 export const SITUATION_FADE_PER_SHOW_MINUTE = tuned('SITUATION_FADE_PER_SHOW_MINUTE')
 export const SITUATION_CAP = tuned('SITUATION_CAP')
+/** 마지막 자극 뒤 감정이 줄지 않고 유지되는 극 중 초 */
+export const EMOTION_HOLD_SHOW_SECONDS = tuned('EMOTION_HOLD_SHOW_SECONDS')
 export const EVENT_REASON_SHOW_SECONDS = tuned('EVENT_REASON_SHOW_SECONDS')
 /** 사건 강도별 감정 배율. 기척(강도 0)은 강도 1의 0.4배다. */
 export const INTENSITY_EMOTION_FACTOR: Record<EventIntensity, number> = {
@@ -235,6 +251,16 @@ export const RECALL_SHOW_SECONDS = tuned('RECALL_SHOW_SECONDS')
 export const LIFE_TOP_REASON_COUNT = 3
 /** 감정·버릇 난수를 기존 난수와 분리하는 salt('life'의 ASCII). */
 export const LIFE_RNG_SALT = 0x6c696665
+
+// 코너 대본 자막(큐시트 spec 4.2). 방송 결과에는 영향이 없다
+export const SCRIPT_LINE_SECONDS = tuned('SCRIPT_LINE_SECONDS')
+export const SCRIPT_CUT_SECONDS = tuned('SCRIPT_CUT_SECONDS')
+export const SCRIPT_RECOVER_SECONDS = tuned('SCRIPT_RECOVER_SECONDS')
+export const SCRIPT_RESUME_SECONDS = tuned('SCRIPT_RESUME_SECONDS')
+export const SCRIPT_STALL_SECONDS = tuned('SCRIPT_STALL_SECONDS')
+export const SCRIPT_CUT_COOLDOWN_SECONDS = tuned('SCRIPT_CUT_COOLDOWN_SECONDS')
+/** 대본 난수를 방송 난수와 분리하는 salt('scrp'의 ASCII) */
+export const SCRIPT_RNG_SALT = 0x73637270
 /**
  * intense 큰 터짐(값이 intense 문턱 이상)에서 이 강도인 행동 emit이 INTENSE_EMIT_INTENSITY로 올라간다.
  * 한 단계 위로 올려 "참다 터진" 큰 터짐이 보통 큰 터짐보다 확실히 크게 번지게 한다(living spec 1.1의 intense 구분).
@@ -244,3 +270,13 @@ export const INTENSE_EMIT_INTENSITY: Intensity = 3
 
 /** 터짐 추세 그래프가 한 화면에 보여 주는 길이(몸 초). 기록은 방송 전체가 남는다 */
 export const TREND_WINDOW_BODY_SECONDS = tuned('TREND_WINDOW_BODY_SECONDS')
+
+/** 내가 일으킨 연쇄의 끝과 화면 효과(my-chain spec 4절) */
+export const CHAIN_SPEED = tuned('CHAIN_SPEED')
+export const CHAIN_SETTLE_BODY_SECONDS = tuned('CHAIN_SETTLE_BODY_SECONDS')
+export const CHAIN_HOP_REAL_SECONDS = tuned('CHAIN_HOP_REAL_SECONDS')
+export const CHAIN_RESULT_REAL_SECONDS = tuned('CHAIN_RESULT_REAL_SECONDS')
+export const CHAIN_FLIGHT_REAL_SECONDS = tuned('CHAIN_FLIGHT_REAL_SECONDS')
+export const CHAIN_TEXT_PX = tuned('CHAIN_TEXT_PX')
+export const CHAIN_GROWTH_PER_HOP = tuned('CHAIN_GROWTH_PER_HOP')
+export const CHAIN_SHAKE_PX = tuned('CHAIN_SHAKE_PX')

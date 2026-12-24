@@ -8,6 +8,7 @@ interface Placement {
   position: Vec3
   /** 몸의 위 방향 단위 벡터. 서 있으면 (0, 1, 0). */
   up: Vec3
+  velocity: Vec3
   tumbling: boolean
   grounded: boolean
 }
@@ -28,6 +29,10 @@ export interface CastMember {
   motionCause: PhenomenonEvent | null
   /** motionCause를 받은 스텝. MOTION_CAUSE_SECONDS가 지나면 원인으로 잇지 않는다. */
   motionCauseStep: number
+  /** 지금의 움직임이 감정 터짐에서 나왔는가. 터짐이 사건 없이 몸만 날려도 그 충돌을 터짐에 잇는다. */
+  motionFromBurst: boolean
+  /** 지금의 움직임이 속한 내 연쇄. 지시가 사건 없이 몸만 움직여도 그 충돌을 연쇄에 잇는다. */
+  motionChainId: number | undefined
   /** 직전 스텝에 송출 화면 안에 있었는지 */
   wasOnAir: boolean
   /** 송출 화면 밖에 연속으로 있었던 스텝 수 */
@@ -65,6 +70,8 @@ export class Cast {
       departedAt: null,
       motionCause: null,
       motionCauseStep: 0,
+      motionFromBurst: false,
+      motionChainId: undefined,
       wasOnAir: false,
       absentSteps: 0,
       poseStep: 0,
@@ -98,10 +105,11 @@ export class Cast {
     if (member.departedAt !== null) return member.departedAt
     const state = this.physics.actorState(member.def.id)
     if (state === undefined) throw new Error(`물리 월드에 없는 출연자입니다: ${member.def.id}`)
-    const { position, up } = state
+    const { position, up, velocity } = state
     return {
       position: { x: position.x, y: position.y, z: position.z },
       up: { x: up.x, y: up.y, z: up.z },
+      velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
       tumbling: state.tumbling,
       grounded: state.grounded,
     }

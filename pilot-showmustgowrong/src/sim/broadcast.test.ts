@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RATING_LIMITS, VIEWERS_START, VIEWERS_TREND_EPSILON } from '@/content/balance'
+import { MINOR_EVENT_FACTOR, RATING_LIMITS, VIEWERS_START, VIEWERS_TREND_EPSILON } from '@/content/balance'
 import type { CameraDef, GaugeKind, ShowDef } from '@/content/types'
 import { BroadcastScore, inFrame, viewersTrendOf } from './broadcast'
 import type { PhenomenonEvent } from './phenomena'
@@ -31,6 +31,7 @@ const event = (overrides: Partial<PhenomenonEvent> = {}): PhenomenonEvent => ({
   step: 0,
   causeId: null,
   depth: 1,
+  fromBurst: false,
   ...overrides,
 })
 
@@ -110,6 +111,25 @@ describe('BroadcastScore.scoreEvent', () => {
     score.scoreEvent(event({ kind: 'anger', intensity: 3 }), 1, 1)
     expect(score.gauges.language).toBe(10)
     expect(score.gauges.violence).toBe(3)
+  })
+
+  it('터짐에서 이어지지 않은 강도 1 사건만 MINOR_EVENT_FACTOR배를 받는다', () => {
+    const points = (overrides: Partial<PhenomenonEvent>) =>
+      new BroadcastScore(show()).scoreEvent(event(overrides), 1, 1)
+    expect(points({ intensity: 1 })).toBeCloseTo(MINOR_EVENT_FACTOR)
+    expect(points({ intensity: 1, fromBurst: true })).toBeCloseTo(1)
+    expect(points({ intensity: 2 })).toBeCloseTo(3)
+    expect(points({ intensity: 3, fromBurst: true })).toBeCloseTo(9)
+  })
+
+  it('점수를 덜 받는 사건도 수위는 똑같이 올린다', () => {
+    const gaugesOf = (fromBurst: boolean) => {
+      const score = new BroadcastScore(show())
+      score.scoreEvent(event({ kind: 'anger', intensity: 1, fromBurst }), 1, 1)
+      return score.gauges
+    }
+    expect(gaugesOf(false)).toEqual(gaugesOf(true))
+    expect(gaugesOf(false).violence).toBeGreaterThan(0)
   })
 
   it('hitViolenceMultiplier는 impact 폭력성에만 곱한다', () => {

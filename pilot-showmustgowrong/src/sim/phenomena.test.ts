@@ -4,6 +4,7 @@ import {
   isStir,
   perceives,
   targetsSelf,
+  type EmitInput,
   type PhenomenonEvent,
   type Perceiver,
 } from '@/sim/phenomena'
@@ -21,6 +22,7 @@ function makeEvent(overrides: Partial<PhenomenonEvent> = {}): PhenomenonEvent {
     step: 0,
     causeId: null,
     depth: 1,
+    fromBurst: false,
     ...overrides,
   }
 }
@@ -115,7 +117,7 @@ describe('targetsSelf', () => {
 })
 
 describe('EventLog', () => {
-  const base: Omit<PhenomenonEvent, 'id' | 'depth'> = {
+  const base: EmitInput = {
     kind: 'noise',
     intensity: 1,
     sourceId: 's',
@@ -157,6 +159,29 @@ describe('EventLog', () => {
     expect(after.depth).toBe(1)
     expect(after.causeId).toBe(root.id)
     expect(log.emit({ ...base, causeId: after.id }).depth).toBe(2)
+  })
+
+  it('터짐이 낸 사건과 그 연쇄는 fromBurst이고, 다른 사건은 아니다', () => {
+    const log = new EventLog()
+    const plain = log.emit(base)
+    const burst = log.emit({ ...base, causeId: plain.id, fromBurst: true })
+    const child = log.emit({ ...base, causeId: burst.id })
+    const stir = log.emit({ ...base, intensity: 0, causeId: child.id })
+    const grandchild = log.emit({ ...base, causeId: stir.id })
+    expect([plain, burst, child, stir, grandchild].map((event) => event.fromBurst)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+    ])
+  })
+
+  it('광고로 끊긴 터짐에서는 fromBurst가 이어지지 않는다', () => {
+    const log = new EventLog()
+    const burst = log.emit({ ...base, fromBurst: true })
+    log.breakChains()
+    expect(log.emit({ ...base, causeId: burst.id }).fromBurst).toBe(false)
   })
 
   it('since는 step 이상인 이벤트를 emit 순서대로 돌려준다', () => {
@@ -213,7 +238,7 @@ describe('기척(강도 0)', () => {
 })
 
 describe('EventLog 깊이와 뿌리', () => {
-  const strong: Omit<PhenomenonEvent, 'id' | 'depth'> = {
+  const strong: EmitInput = {
     kind: 'anger',
     intensity: 2,
     sourceId: 's',
@@ -224,7 +249,7 @@ describe('EventLog 깊이와 뿌리', () => {
     step: 0,
     causeId: null,
   }
-  const stir: Omit<PhenomenonEvent, 'id' | 'depth'> = { ...strong, kind: 'laughter', intensity: 0 }
+  const stir: EmitInput = { ...strong, kind: 'laughter', intensity: 0 }
 
   it('원인 없는 기척의 깊이는 0, 깊이 2 사건이 원인인 기척은 2, 기척이 원인인 강도 1은 1이다', () => {
     const log = new EventLog()

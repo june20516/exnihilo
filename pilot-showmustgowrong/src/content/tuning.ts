@@ -142,6 +142,14 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 100,
       description: '상황 하나가 쌓을 수 있는 감정의 상한.',
     },
+    // 150초 = 토크쇼 실제 15초. 유지가 없으면 10초 간격으로 3번 부추겨도 짜증이 48에서 멈춰 터지지 않는다.
+    {
+      key: 'EMOTION_HOLD_SHOW_SECONDS',
+      label: '감정 유지',
+      unit: '극 중 초',
+      defaultValue: 150,
+      description: '마지막 자극 뒤 감정이 줄지 않고 유지되는 시간. 150 = 토크쇼 실제 15초. 다시 자극하면 처음부터 센다.',
+    },
     // 180초 = 토크쇼 실제 18초라 버릇 간격(실제 10~20초)과 겹쳐 쌓일 수 있다.
     {
       key: 'EVENT_REASON_SHOW_SECONDS',
@@ -149,7 +157,7 @@ export const TUNABLES: readonly TunableDef[] = [
       label: '사건 이유 지속',
       unit: '극 중 초',
       defaultValue: 180,
-      description: '사건(지시) 이유가 0으로 줄어드는 시간. 토크쇼 실제 18초라 버릇 간격과 겹쳐 쌓인다.',
+      description: '사건(지시) 이유가 유지가 끝난 뒤 0으로 줄어드는 시간. 180 = 토크쇼 실제 18초.',
     },
     {
       key: 'RELIEF_AMOUNT',
@@ -361,6 +369,13 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 0.5,
       description: '연쇄 깊이 1마다 사건 점수에 더하는 배율. 점수 × (1 + 0.5 × (깊이 - 1)).',
     },
+    {
+      key: 'MINOR_EVENT_FACTOR',
+      label: '잔사건 점수',
+      unit: '배',
+      defaultValue: 0.3,
+      description: '감정 터짐에서 이어지지 않은 강도 1 사건의 점수 배율. 낮을수록 큰 점수가 터짐에서만 나온다.',
+    },
     // 알아채기 0.5초, 읽고 판단하기 1~2초, Space 0.5초에 여유를 더했다. 몸 시간이라 개입 슬로모션(5배) 중에는
     // 실제 25초다(spec Plan B1 3.2). Task 6이 상수로 쓴다.
     {
@@ -396,9 +411,9 @@ export const TUNABLES: readonly TunableDef[] = [
       positive: true,
       label: '개입 슬로모션 속도',
       unit: '배',
-      defaultValue: 0.2,
+      defaultValue: 0.1,
       range: 'ratio',
-      description: '개입 중 몸 시간이 흐르는 빠르기. 0.2면 몸 1초가 실제 5초다.',
+      description: '개입과 자동 슬로모션 중 몸 시간이 흐르는 빠르기. 0.1이면 몸 1초가 실제 10초다.',
     },
     {
       key: 'INTERVENTION_REAL_SECONDS',
@@ -453,6 +468,89 @@ export const TUNABLES: readonly TunableDef[] = [
       unit: '배',
       defaultValue: 1.5,
       description: '과잉 엇나감이 이동 속도와 지시의 감정 변화 양에 곱하는 배율.',
+    },
+    {
+      key: 'GOAD_AMOUNT',
+      label: '부추기는 양',
+      unit: '포인트',
+      defaultValue: 15,
+      description: '부추기기 지시가 상대의 감정을 올리는 양. 행동이 낸 사건이 올리는 감정에 더해진다.',
+    },
+    {
+      key: 'SOOTHE_AMOUNT',
+      label: '달래는 양',
+      unit: '포인트',
+      defaultValue: 40,
+      description: '달래기 지시가 자기 감정을 내리는 양. 40이면 두 번에 2단계(80)가 풀린다.',
+    },
+  ]),
+
+  ...group('자리', [
+    {
+      key: 'seat.host.anxiety.silence.perShowMinute',
+      positive: true,
+      label: 'MC 밋밋함 불안',
+      unit: '극 중 분당',
+      defaultValue: 4,
+      description: '눈에 띄는 일이 없을 때 MC 자리에 앉은 사람에게 쌓이는 불안.',
+    },
+    {
+      key: 'seat.panel.excitement.laughter.amount',
+      positive: true,
+      label: '패널 웃음 흥분',
+      unit: '감정',
+      defaultValue: 8,
+      description: '웃음을 들을 때 패널 자리에 앉은 사람에게 더 쌓이는 흥분. 다른 자리는 보통 6이다.',
+    },
+    {
+      key: 'seat.guest.irritation.targeted.amount',
+      positive: true,
+      label: '게스트 짜증',
+      unit: '감정',
+      defaultValue: 10,
+      description: '자기를 향한 화나 웃음에 게스트 자리에 앉은 사람에게 더 쌓이는 짜증. 다른 자리는 보통 화 15, 웃음 10이다.',
+    },
+    {
+      key: 'seat.challenger.excitement.noise.amount',
+      positive: true,
+      label: '도전자 소음 흥분',
+      unit: '감정',
+      defaultValue: 6,
+      description: '소음을 들을 때 도전자 자리에 앉은 사람에게 더 쌓이는 흥분. 다른 자리는 보통 4다.',
+    },
+    {
+      key: 'seat.challenger.excitement.impact.amount',
+      positive: true,
+      label: '도전자 충돌 흥분',
+      unit: '감정',
+      defaultValue: 15,
+      description: '부딪힐 때 도전자 자리에 앉은 사람에게 더 쌓이는 흥분.',
+    },
+  ]),
+  ...group('코너', [
+    {
+      key: 'CORNER_GAIN_FAST',
+      positive: true,
+      label: '빨리 쌓이는 코너 배율',
+      unit: '배',
+      defaultValue: 1.5,
+      description: '팔씨름(흥분)·폭로 토크(짜증)·관객 사연(불안) 동안 그 감정이 새로 쌓이는 양에 곱한다.',
+    },
+    {
+      key: 'CORNER_GAIN_SLOW',
+      positive: true,
+      label: '천천히 쌓이는 코너 배율',
+      unit: '배',
+      defaultValue: 0.6,
+      description: '즉석 개그 동안 지루함이 새로 쌓이는 양에 곱한다.',
+    },
+    {
+      key: 'CORNER_TITLE_REAL_SECONDS',
+      positive: true,
+      label: '코너 제목 시간',
+      unit: '실제 초',
+      defaultValue: 2.4,
+      description: '코너가 바뀔 때 제목 띠가 화면을 가로지르는 시간.',
     },
   ]),
 
@@ -559,6 +657,31 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 5.5,
       description: '공용(4.5)과 프리야(6) 사이로 두어 정적 지루함이 출연자마다 다른 때 차오르게 한다.',
     },
+    // 50 ÷ 실제 25초 = 실제 초당 2 = 극 중 분당 12(토크쇼 배율 10)
+    {
+      key: 'mind.priya.excitement.closeUp.perShowMinute',
+      positive: true,
+      label: '프리야 클로즈업 흥분',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 프리야를 따라가며 송출되는 동안 쌓이는 흥분. 실제 약 25초에 1단계.',
+    },
+    {
+      key: 'mind.okafor.irritation.closeUp.perShowMinute',
+      positive: true,
+      label: '오카포 클로즈업 짜증',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 오카포를 따라가며 송출되는 동안 쌓이는 짜증. 실제 약 25초에 1단계.',
+    },
+    {
+      key: 'mind.mo.excitement.closeUp.perShowMinute',
+      positive: true,
+      label: '모 클로즈업 흥분',
+      unit: '극 중 분당',
+      defaultValue: 12,
+      description: '클로즈업이 모를 따라가며 송출되는 동안 쌓이는 흥분. 실제 약 25초에 1단계.',
+    },
     {
       key: 'mind.mo.excitement.studioAudience.perShowMinute',
       positive: true,
@@ -599,6 +722,185 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 3,
       description: '정적 동안 준에게 쌓이는 지루함.',
     },
+    {
+      key: 'mind.destiny.jealousy.offScreen.perShowMinute',
+      positive: true,
+      label: '데스티니 질투 쌓임',
+      unit: '극 중 분당',
+      defaultValue: 10,
+      description: '데스티니가 화면에 안 잡힐 때 쌓이는 질투. 화면 밖 누적 실제 약 30초에 1단계.',
+    },
+    {
+      key: 'mind.destiny.jealousy.offScreen.fadePerShowMinute',
+      positive: true,
+      label: '데스티니 질투 빠짐',
+      unit: '극 중 분당',
+      defaultValue: 15,
+      description: '화면에 잡히면 빠지는 데스티니의 질투.',
+    },
+    {
+      key: 'mind.chet.excitement.impact.amount',
+      positive: true,
+      label: '쳇 충돌 흥분',
+      unit: '감정',
+      defaultValue: 20,
+      description: '쳇이 부딪힐 때마다 쌓이는 흥분.',
+    },
+    {
+      key: 'mind.tyler.anxiety.noise.amount',
+      positive: true,
+      label: '타일러 소음 불안',
+      unit: '감정',
+      defaultValue: 12,
+      description: '타일러가 소음을 들을 때 쌓이는 불안. 다른 사람은 보통 5다.',
+    },
+    {
+      key: 'mind.tyler.anxiety.anger.amount',
+      positive: true,
+      label: '타일러 분노 불안',
+      unit: '감정',
+      defaultValue: 16,
+      description: '타일러가 화내는 사람을 볼 때 쌓이는 불안. 다른 사람은 보통 8이다.',
+    },
+    {
+      key: 'mind.tyler.anxiety.darkness.amount',
+      positive: true,
+      label: '타일러 어둠 불안',
+      unit: '감정',
+      defaultValue: 40,
+      description: '타일러가 어둠 속에 있을 때 쌓이는 불안. 다른 사람은 보통 20이다.',
+    },
+    {
+      key: 'mind.vasquez.showmanship.closeUp.perShowMinute',
+      positive: true,
+      label: '바스케스 의욕 쌓임',
+      unit: '극 중 분당',
+      defaultValue: 16,
+      description: '클로즈업이 바스케스를 따라가는 동안 쌓이는 의욕. 실제 약 19초에 1단계.',
+    },
+    {
+      key: 'mind.vasquez.drugs.perSecond',
+      label: '바스케스 약물 게이지',
+      unit: '초당',
+      defaultValue: 0.2,
+      description: '바스케스가 송출 화면에 있는 동안 오르는 약물 게이지.',
+    },
+  ]),
+
+  ...group('대본', [
+    {
+      key: 'SCRIPT_LINE_SECONDS',
+      positive: true,
+      label: '대본 줄 시간',
+      unit: '몸 초',
+      defaultValue: 5,
+      description: '대본 자막 한 줄이 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_CUT_SECONDS',
+      label: '대본 끊김 시간',
+      unit: '몸 초',
+      defaultValue: 0.6,
+      description: '사고로 말이 잘린 자막이 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_RECOVER_SECONDS',
+      positive: true,
+      label: '수습 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 4,
+      description: '사고 뒤 진행자의 수습 멘트가 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_RESUME_SECONDS',
+      label: '복귀 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 3,
+      description: '큰 사고를 수습한 뒤 대본으로 돌아가는 멘트가 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_STALL_SECONDS',
+      positive: true,
+      label: '버벅임 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 6,
+      description: '정적이 길 때 시간을 끄는 멘트가 바뀌는 간격.',
+    },
+    {
+      key: 'SCRIPT_CUT_COOLDOWN_SECONDS',
+      label: '다시 끊기지 않는 시간',
+      unit: '몸 초',
+      defaultValue: 8,
+      description: '대본이 끊긴 뒤 이 시간 동안은 강도 3 사고만 다시 끊는다.',
+    },
+  ]),
+
+  ...group('내 연쇄', [
+    {
+      key: 'CHAIN_SPEED',
+      positive: true,
+      label: '연쇄 슬로모션 속도',
+      unit: '배',
+      defaultValue: 0.5,
+      range: 'ratio',
+      description: '내 연쇄가 번지는 동안 몸 시간이 흐르는 빠르기. 1이면 느려지지 않는다.',
+    },
+    {
+      key: 'CHAIN_SETTLE_BODY_SECONDS',
+      positive: true,
+      label: '연쇄 끝 대기',
+      unit: '몸 초',
+      defaultValue: 1.5,
+      description: '마지막으로 번진 뒤 이 시간 동안 더 번지지 않으면 연쇄가 끝난다.',
+    },
+    {
+      key: 'CHAIN_HOP_REAL_SECONDS',
+      positive: true,
+      label: '번짐 간격',
+      unit: '실제 초',
+      defaultValue: 0.7,
+      description: '한꺼번에 번져도 화면에는 이 간격으로 하나씩 보여 준다. 많이 밀리면 절반까지 줄어든다.',
+    },
+    {
+      key: 'CHAIN_RESULT_REAL_SECONDS',
+      positive: true,
+      label: '결과 글자 시간',
+      unit: '실제 초',
+      defaultValue: 2,
+      description: '연쇄가 끝난 뒤 합계(또는 피식, 화면 밖)가 머무는 시간.',
+    },
+    {
+      key: 'CHAIN_FLIGHT_REAL_SECONDS',
+      positive: true,
+      label: '합계 날아가는 시간',
+      unit: '실제 초',
+      defaultValue: 0.5,
+      description: '합계가 시청자 수까지 날아가는 시간.',
+    },
+    {
+      key: 'CHAIN_TEXT_PX',
+      positive: true,
+      label: '연쇄 글자 크기',
+      unit: 'px',
+      defaultValue: 32,
+      range: { min: 16, max: 64, step: 2 },
+      description: '연쇄 글자의 처음 크기.',
+    },
+    {
+      key: 'CHAIN_GROWTH_PER_HOP',
+      label: '번짐마다 커짐',
+      unit: '비율',
+      defaultValue: 0.15,
+      range: 'ratio',
+      description: '번질 때마다 글자 크기와 스튜디오 흔들림이 처음 크기의 이만큼씩 커진다(0이면 그대로).',
+    },
+    {
+      key: 'CHAIN_SHAKE_PX',
+      label: '흔들림 크기',
+      unit: 'px',
+      defaultValue: 4,
+      description: '번질 때 스튜디오가 흔들리는 폭(0이면 흔들리지 않음).',
+    },
   ]),
 
   ...group('화면', [
@@ -617,22 +919,6 @@ export const TUNABLES: readonly TunableDef[] = [
       defaultValue: 60,
       range: { min: 20, max: 180, step: 10 },
       description: '터짐 추세 그래프가 한 화면에 보여 주는 시간(60이면 극 중 10분). 기록은 방송 전체가 남는다.',
-    },
-    {
-      key: 'SHIFT_SIZE_SOME',
-      label: '감정 변화 "꽤" 경계',
-      unit: '포인트',
-      defaultValue: 20,
-      range: { min: 5, max: 60, step: 5 },
-      description: '지시의 감정 변화 크기가 이 값 미만이면 "조금", 이상이면 "꽤"로 보인다.',
-    },
-    {
-      key: 'SHIFT_SIZE_BIG',
-      label: '감정 변화 "크게" 경계',
-      unit: '포인트',
-      defaultValue: 30,
-      range: { min: 5, max: 80, step: 5 },
-      description: '지시의 감정 변화 크기가 이 값 이상이면 "크게"로 보인다. 30은 1단계(50)와 2단계(80) 문턱 사이 간격이다.',
     },
   ]),
 ]
@@ -673,25 +959,15 @@ const AUTO_DIRECTOR_CONSTRAINTS: readonly TuningConstraint[] = [
   },
 ]
 
-const SCREEN_CONSTRAINTS: readonly TuningConstraint[] = [
-  {
-    keys: ['SHIFT_SIZE_SOME', 'SHIFT_SIZE_BIG'],
-    description: '감정 변화 "꽤" 경계는 "크게" 경계보다 작아야 합니다',
-    holds: (v) => v['SHIFT_SIZE_SOME'] < v['SHIFT_SIZE_BIG'],
-  },
-]
-
 /**
  * 항목 사이의 관계. 엔진이 throw하는 관계는 없다. 어긋나면 게임이 이상해지는 조합만 막는다.
  * - 감정 문턱: 조합이 어긋나면 단계 판정이 뒤엉킨다.
  * - 자동 PD: 최소 컷 유지가 평소 컷 길이보다 길면 사고를 따라 컷을 옮기기까지 평소 컷 하나보다 오래 기다려
  *   "일어난 일 따라가기"(spec Plan B1 2.3)가 늦어진다.
- * - 화면: "꽤" 경계가 "크게" 경계 이상이면 "꽤" 구간이 사라져 판단 카드의 크기 단계가 뒤엉킨다.
  */
 export const TUNING_CONSTRAINTS: readonly TuningConstraint[] = [
   ...THRESHOLD_CONSTRAINTS,
   ...AUTO_DIRECTOR_CONSTRAINTS,
-  ...SCREEN_CONSTRAINTS,
 ]
 
 function loadTuning(): ResolvedTuning & { storageError: string | null } {

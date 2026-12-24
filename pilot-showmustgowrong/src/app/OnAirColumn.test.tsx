@@ -28,12 +28,15 @@ describe('OnAirColumn 카메라 칸', () => {
   function renderColumn(
     onAirCameraId: string,
     handlers: { onSwitch?: (id: string) => void; onAimDragStart?: (id: string) => void } = {},
+    standingOrder: BroadcastView['standingOrder'] = null,
   ) {
     return render(
       <OnAirColumn
-        view={{ ...baseView, onAirCameraId }}
+        view={{ ...baseView, onAirCameraId, standingOrder }}
+        caption={{ kind: 'script', speakerId: 'rex', text: '안녕하십니까' }}
         show={TALK_SHOW}
         performers={PERFORMERS}
+        hotkeyIds={[...PERFORMERS.keys()]}
         onSwitch={handlers.onSwitch ?? vi.fn()}
         onAimDragStart={handlers.onAimDragStart}
         actions={null}
@@ -84,6 +87,30 @@ describe('OnAirColumn 카메라 칸', () => {
       expect(onAimDragStart).toHaveBeenCalledWith('close', expect.anything())
       cleanup()
     }
+  })
+
+  it('자막은 송출 화면에만 있고 미리보기 칸에는 없다', () => {
+    renderColumn('close')
+    const captions = screen.getAllByTestId('caption')
+    expect(captions).toHaveLength(1)
+    expect(screen.getByTestId('program-monitor').contains(captions[0])).toBe(true)
+  })
+
+  it('조건부 지시 문장과 대기 중/발동함이 보인다', () => {
+    const label = '큰 소리가 나면 → 관객석'
+    for (const [fired, state] of [
+      [false, '대기 중'],
+      [true, '발동함'],
+    ] as const) {
+      renderColumn('wide', {}, { label, fired })
+      const order = screen.getByTestId('standing-order')
+      expect(order.dataset.fired).toBe(String(fired))
+      expect(order.textContent).toContain(label)
+      expect(order.textContent).toContain(state)
+      cleanup()
+    }
+    renderColumn('wide')
+    expect(screen.queryByTestId('standing-order')).toBeNull()
   })
 
   it('칸 아래 키 표시가 1·2·3 순서와 같다', () => {

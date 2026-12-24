@@ -37,8 +37,11 @@ export function eventNoun(event: PhenomenonEvent): string {
   return event.label ?? kindNoun(event.kind)
 }
 
-function applyParticle(word: string, particle: string | undefined): string {
+/** 이름에 조사를 붙인다. 이·을·와는 받침에 따라 바꾼다 */
+export function applyParticle(word: string, particle: string | undefined): string {
   switch (particle) {
+    case '이':
+      return withSubject(word)
     case '을':
       return withObject(word)
     case '와':
@@ -123,6 +126,14 @@ export function habitLine(
 
 export function stageLine(name: string, recall: HabitDef | null, emotion: EmotionDef, stage: 1 | 2): string {
   return `${subjectPhrase(name, recall)} ${emotion.stageLines[stage - 1]}`
+}
+
+/** 지시로 터뜨린 줄의 앞머리 */
+export const SIGNAL_LEAD_IN = 'PD의 신호에 '
+
+/** 지시가 아무것도 움직이지 못한 줄(앞머리 제외) */
+export function fizzleLine(name: string): string {
+  return `${withSubject(name)} 머뭇거리다 만다`
 }
 
 /** 터짐 줄. 쌓임이 회상보다 앞서므로 이유가 있으면 회상은 쓰지 않는다 */

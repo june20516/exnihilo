@@ -1,0 +1,8 @@
+{
+  "idle": 1,
+  "laugh": 2,
+  "angry": 3,
+  "panic": 5,
+  "flying": { "sheet": "tyler-fall", "component": 1, "fitWidthPx": 275 },
+  "fallen": { "sheet": "tyler-fallen", "component": 1, "fitWidthPx": 256 }
+}

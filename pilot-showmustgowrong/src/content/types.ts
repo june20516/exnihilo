@@ -42,7 +42,6 @@ export type Trigger =
     }
   | { kind: 'gaze'; when: 'enter' }
   | { kind: 'gaze'; when: 'absentFor'; seconds: number }
-  | { kind: 'corner'; tag: string }
 
 export interface EmitDef {
   kind: Exclude<PhenomenonKind, 'gaze' | 'silence'>
@@ -73,27 +72,90 @@ export interface ReactionDef {
   action: ActionDef
 }
 
+/**
+ * 지시가 감정에 하는 일(emotion-control spec 2절).
+ * goad: 상대의 감정을 부추긴다. release: 자기 감정을 쌓인 만큼 터뜨린다. soothe: 자기 감정을 달랜다.
+ * 터뜨리기의 행동은 그 출연자의 터짐 정의(MindDef.bursts)를 쓰므로 따로 두지 않는다.
+ */
+export type DirectiveEffect =
+  | { kind: 'goad'; target: { tag: string }; emotion: EmotionId; action: ActionDef }
+  | { kind: 'release'; emotion: EmotionId }
+  | { kind: 'soothe'; emotion: EmotionId; action: ActionDef }
+
 export interface DirectiveDef {
   id: string
   label: string
   /** 이 지시를 하면 어떻게 되는지 한 줄(판단 카드에 보인다) */
   expect: string
-  action: ActionDef
-  /** 지시받은 출연자 자신의 감정 변화 */
-  moodShifts?: MoodShift[]
+  effect: DirectiveEffect
 }
 
 export type Weight = 'light' | 'normal' | 'heavy'
 export type Tolerance = 'low' | 'normal' | 'high' | 'max'
 
-export interface PerformerDef {
+/** 방송의 자리. 순서대로 home spot에 선다. 자리 이름이 곧 상대를 찾는 태그다 */
+export const SEATS = ['host', 'panel', 'guest', 'challenger'] as const
+export type Seat = (typeof SEATS)[number]
+
+/** 자리와 상관없이 덩치 큰 운동선수에게 붙는 개인 태그 */
+export const ATHLETE_TAG = 'athlete'
+/** 사람에게 붙는 태그 전체. 이번 방송에 그 사람이 없어도 아는 태그다 */
+export const PERSONAL_TAGS = [ATHLETE_TAG] as const
+
+/** 대본마다 상황이 다른 코너의 상황. 즉석 개그는 병원과 엘리베이터, 관객 사연은 화분과 재미없는 상사다 */
+export type ScriptTopic = 'hospital' | 'elevator' | 'plant' | 'badJokes'
+
+/** 말투. 존댓말, 편한 반말, 짧게 외치는 말, 옛날 말투(하오체) */
+export type SpeechStyle = 'polite' | 'casual' | 'shout' | 'grand'
+
+/** 한 코너에서 이 사람이 하는 말 */
+export interface CornerLines {
+  /** MC일 때 코너를 여는 말 */
+  open: string
+  /** 어느 자리, 어느 대본에서든 할 수 있는 말 */
+  say: string[]
+  /** 그 상황의 대본에서만 할 수 있는 말 */
+  about?: Partial<Record<ScriptTopic, string[]>>
+}
+
+/** 사람이 갖는 대사. 어느 자리에 앉아도 자기 말투로 말한다. 토큰을 쓰지 않는다 */
+export interface PersonLines {
+  /** 누가 앉든 같은 줄을 어떤 말투로 읽는가 */
+  speech: SpeechStyle
+  /** 코너 id별 대사 */
+  corners: Record<string, CornerLines>
+  /** MC일 때 사고 종류별 수습 멘트 */
+  recover: Record<Exclude<PhenomenonKind, 'gaze' | 'silence'>, string[]>
+  /** MC일 때 자신이 낸 사고의 수습 멘트 */
+  recoverSelf: string[]
+  /** MC일 때 큰 사고를 수습한 뒤 대본으로 돌아가는 멘트 */
+  resume: string[]
+  /** MC일 때 정적이 길면 시간을 끄는 멘트 */
+  stall: string[]
+}
+
+/** 자리의 기본 행동 대신 이 사람이 코너를 여는 방식 */
+export interface SeatOpener {
+  /** 큐시트 카드의 "시작할 때" 한 줄. 자리 토큰을 쓴다 */
+  summary: string
+  action: ActionDef
+}
+
+/** 자리가 정해진 방송용 출연자 */
+export interface PerformerDef extends PersonDef {
+  /** 맡은 자리의 이름(예: "MC") */
+  role: string
+}
+
+/** 섭외할 수 있는 사람. 자리에 앉히면(takeSeat) 자리 이름, 태그, 지시가 붙는다 */
+export interface PersonDef {
   id: string
   name: string
   shortName: string
   /** 화면에서 이 출연자를 가리키는 색(#RRGGBB). 출연자끼리 겹치지 않는다 */
   color: string
-  /** 연쇄 역할 한 단어(예: "MC") */
-  role: string
+  /** 어떤 사람인지 한 줄(섭외 카드). 섭외할 수 있는 사람은 모두 갖는다 */
+  bio?: string
   /** 무엇을 받으면 무엇을 일으키는지 한 줄 */
   tendency: string
   presence: 1 | 2 | 3
@@ -107,6 +169,10 @@ export interface PerformerDef {
   hitViolenceMultiplier?: number
   /** 없으면 감정·버릇·터짐이 없는 출연자다 */
   mind?: MindDef
+  /** 없으면 말이 없는 출연자다 */
+  lines?: PersonLines
+  /** 자리별로 코너를 여는 자기만의 행동 */
+  openers?: Partial<Record<Seat, SeatOpener>>
 }
 
 export interface StaffDirectiveDef {
@@ -168,9 +234,68 @@ export interface CameraDef {
   backdrop: BackdropKind
 }
 
+/** 코너를 여는 쪽과 시작 행동. 태그의 출연자가 무대에 없으면 시작 행동 없이 진행한다 */
+export type CornerStart =
+  | { by: 'performer'; tag: string; action: ActionDef }
+  | { by: 'audience'; emits: EmitDef[] }
+
+/** 코너가 진행되는 동안 그 감정이 새로 쌓이는 양에 곱하는 배율 */
+export interface EmotionGain {
+  emotion: EmotionId
+  factor: number
+}
+
+/** 존댓말이 아닌 말투로 쓴 같은 줄 */
+export type StyledTexts = Record<Exclude<SpeechStyle, 'polite'>, string>
+
+/** 누가 앉든 같은 줄. text의 {guest} 같은 토큰은 그 자리 출연자의 shortName으로 채운다 */
+export interface SharedLine {
+  by: Seat
+  /** 존댓말 */
+  text: string
+  /** 다른 말투. 사연처럼 누가 읽어도 같은 글이면 없다 */
+  styles?: StyledTexts
+}
+
+/** 그 자리에 앉은 사람이 자기 대사로 채우는 칸. open은 코너를 여는 말, say는 아직 안 한 말 하나다 */
+export interface OwnLine {
+  by: Seat
+  own: 'open' | 'say'
+  /** 이 대본의 상황. 다른 상황의 말은 고르지 않는다 */
+  about?: ScriptTopic
+}
+
+export type ScriptLine = SharedLine | OwnLine
+
 export interface CornerDef {
+  id: string
   label: string
-  startTag: string
+  /** 큐시트 카드의 "시작할 때" 한 줄. 자리 토큰({host:이} 등)을 쓴다 */
+  startSummary: string
+  /** 큐시트 카드의 "코너 내내" 한 줄. 효과가 없으면 null */
+  effectSummary: string | null
+  start: CornerStart
+  emotionGain: EmotionGain | null
+  /** 코너 대본. 방송마다 시드로 하나를 고른다 */
+  scripts: ScriptLine[][]
+}
+
+export type StandingOrderCondition =
+  | { kind: 'fall' }
+  | { kind: 'event'; event: 'noise' | 'anger' | 'laughter'; min: Intensity; by: 'anyone' | 'performer' }
+  | { kind: 'silence'; min: Intensity }
+
+/** 조건부 지시 카드. 조건이 처음 맞으면 카메라를 한 번 바꾼다 */
+export interface StandingOrderDef {
+  id: string
+  /** 카드 문장 */
+  label: string
+  when: StandingOrderCondition
+  cameraId: string
+  /** true면 조건을 일으킨 출연자를 그 카메라의 대상으로 잡는다 */
+  follow: boolean
+  /** 발동 로그. follow면 {target} 계열 토큰을 쓴다 */
+  line: string
 }
 
 /** 자동 PD가 쓰는 컷 규칙. 카메라 id는 ShowDef.cameras 안에 있어야 한다. */
@@ -194,6 +319,8 @@ export interface ShowDef {
   /** 쇼 속성 태그(쇼 속성에 따라 버릇·터짐 문장이 갈린다) */
   traits: string[]
   corners: [CornerDef, CornerDef, CornerDef]
+  /** 진행자가 이탈했을 때의 안내 */
+  hostGone: string
   cameras: CameraDef[]
   homeSpots: FloorPoint[]
   benchSpot: FloorPoint
@@ -202,6 +329,14 @@ export interface ShowDef {
   audienceZone: { minX: number; maxX: number; minZ: number; maxZ: number }
   /** 자동 PD 컷 규칙 */
   autoCut: AutoCutDef
+}
+
+/** 큐시트로 코너를 고르기 전의 쇼. stageShow가 코너 3개를 확정해 ShowDef로 만든다 */
+export interface ShowTemplate extends Omit<ShowDef, 'corners'> {
+  /** 첫 칸에 고정하는 코너 */
+  opening: CornerDef
+  /** 나머지 칸에 넣을 수 있는 코너 후보 */
+  cornerPool: CornerDef[]
 }
 
 export const COMMON_EMOTIONS = ['irritation', 'excitement', 'anxiety', 'boredom'] as const
@@ -228,6 +363,8 @@ export interface EmotionThresholds {
 export type Situation =
   | { kind: 'offScreen' }
   | { kind: 'onScreen' }
+  /** 송출 중인 추적 카메라가 그 출연자를 따라가며 화면에 잡고 있다 */
+  | { kind: 'closeUp' }
   | { kind: 'silence' }
   | { kind: 'nearTag'; tag: string; present: boolean }
   | { kind: 'showTrait'; trait: string }

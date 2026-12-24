@@ -4,7 +4,7 @@ import type { ActionDef, BurstAction, EmotionDef, PerformerDef } from '@/content
 import { fixtureColor } from '@/test-support/fixtureColor'
 import type { CastMember } from './cast'
 import type { Reason } from './emotion'
-import type { LifeOutput } from './life'
+import type { BurstOutput } from './life'
 import { LifeActions, type ActionResult, type LineInput } from './lifeActions'
 import { EventLog, type PhenomenonEvent } from './phenomena'
 import { NO_TARGET } from './targeting'
@@ -41,6 +41,8 @@ function member(def: PerformerDef): CastMember {
     departedAt: null,
     motionCause: null,
     motionCauseStep: 0,
+    motionFromBurst: false,
+    motionChainId: undefined,
     wasOnAir: true,
     absentSteps: 0,
     poseStep: 0,
@@ -111,7 +113,7 @@ function anger(log: EventLog): PhenomenonEvent {
   })
 }
 
-function quietBurst(cause: PhenomenonEvent | null, top: Reason[] = []): LifeOutput {
+function quietBurst(cause: PhenomenonEvent | null, top: Reason[] = []): BurstOutput {
   return {
     type: 'burst',
     actorId: 'mo',
@@ -177,5 +179,54 @@ describe('사건을 내는 터짐의 깊이와 줄(Ruling 9)', () => {
     const burstEvent = log.since(0).at(-1)
     expect(burstEvent).toMatchObject({ kind: 'anger', causeId: cause.id, depth: 1 })
     expect(lines[0]).toMatchObject({ kind: 'incident', eventId: burstEvent?.id, depth: 1 })
+  })
+})
+
+describe('지시로 터뜨리기', () => {
+  const byDirective: Reason = {
+    emotion: 'irritation',
+    amount: 40,
+    source: { type: 'directive', label: '몰아붙이세요' },
+  }
+
+  it('터짐 줄 앞에 "PD의 신호에 "를 붙이고, 터짐의 원인을 잇는다', () => {
+    const { log, lines, actions } = setup({ emitsAnger: true })
+    const cause = anger(log)
+    actions.release(quietBurst(cause), { cause: null })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ text: 'PD의 신호에 모가 몸을 비튼다', leadIn: 'PD의 신호에 ' })
+    expect(log.since(0).at(-1)?.causeId).toBe(cause.id)
+  })
+
+  it('이어받을 사고가 있으면 그것이 원인이다', () => {
+    const { log, actions } = setup({ emitsAnger: true })
+    const older = anger(log)
+    const takeover = anger(log)
+    actions.release(quietBurst(older), { cause: takeover })
+    expect(log.since(0).at(-1)?.causeId).toBe(takeover.id)
+  })
+
+  it('이유가 지시뿐이면 "PD의"를 겹쳐 쓰지 않고, 사건이 있으면 사건을 쌓인 이유로 쓴다', () => {
+    const { log, lines, actions } = setup()
+    actions.release(quietBurst(null, [byDirective]), { cause: null })
+    expect(lines[0].text).toBe('PD의 신호에 모가 몸을 비튼다')
+    const event: Reason = { emotion: 'irritation', amount: 20, source: { type: 'event', event: anger(log) } }
+    actions.release(quietBurst(null, [byDirective, event]), { cause: null })
+    expect(lines[1].text).toMatch(/^PD의 신호에 렉스의 화.* 모가 몸을 비튼다$/)
+  })
+
+  it('싱겁게 끝나면 소음 1과 머뭇거리는 줄 하나를 남긴다', () => {
+    const { log, lines, actions } = setup({ emitsAnger: true })
+    const cause = anger(log)
+    actions.fizzle('mo', { cause })
+    const fizzled = log.since(0).at(-1)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({
+      text: 'PD의 신호에 모가 머뭇거리다 만다',
+      kind: 'incident',
+      eventId: fizzled?.id,
+      depth: cause.depth + 1,
+      actorId: 'mo',
+    })
   })
 })

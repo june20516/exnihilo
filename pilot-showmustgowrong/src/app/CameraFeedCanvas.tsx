@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { CAPSULE, LIGHT_HALF_EXTENTS, SET_WALL_HALF_EXTENTS } from '@/content/balance'
 import type { BackdropKind, CameraDef, PerformerDef, ShowDef } from '@/content/types'
 import { REFERENCE_ART_HEIGHT_PX } from '@/render/actorFigure'
@@ -94,6 +94,23 @@ function pixelRatio(): number {
   return typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
 }
 
+/** 화면에 그린 출연자 몸 상자. x, y는 몸 중심이다 */
+export interface FeedBody {
+  id: string
+  x: number
+  y: number
+  halfWidth: number
+  halfHeight: number
+}
+
+/** 화면에 그려진 출연자를 찾는 손잡이. 좌표는 모두 client(창) 좌표다 */
+export interface FeedHandle {
+  /** 뒤에 있는 사람부터 */
+  bodies(): FeedBody[]
+  /** 그 자리에서 가장 앞에 있는 출연자 */
+  actorAt(clientX: number, clientY: number): FeedBody | null
+}
+
 interface CameraFeedCanvasProps {
   view: FeedView
   camera: CameraDef
@@ -102,6 +119,9 @@ interface CameraFeedCanvasProps {
   performers: ReadonlyMap<string, PerformerDef>
   /** 작은 미리보기처럼 본명이 들어갈 자리가 없으면 짧은 이름을 쓴다 */
   compact?: boolean
+  /** 그림 위, 이름표 아래에 브라운관 효과를 깐다 */
+  crt?: boolean
+  ref?: Ref<FeedHandle>
 }
 
 /** 부모 요소 크기(CSS px). 부모가 정하고 캔버스는 그에 맞춘다 */
@@ -120,9 +140,15 @@ export function CameraFeedCanvas({
   audienceZone,
   performers,
   compact = false,
+  crt = false,
+  ref,
 }: CameraFeedCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const pictureRef = useRef<HTMLCanvasElement>(null)
+  /** 이름표만 그리는 위층. 브라운관 효과가 글자를 덮지 않게 그림과 나눈다 */
+  const labelsRef = useRef<HTMLCanvasElement>(null)
+  /** 마지막으로 그린 출연자들(캔버스 좌표) */
+  const bodiesRef = useRef<readonly FeedBody[]>([])
   const [size, setSize] = useState<FeedSize>({ width: 0, height: 0 })
   /** 그림이 늦게 불러와졌을 때 다시 그리게 하는 값 */
   const [artVersion, setArtVersion] = useState(0)
@@ -143,6 +169,20 @@ export function CameraFeedCanvas({
   // 2단계 고리는 슬로모션과 관계없이 실제 0.5초 주기로 깜박이므로, 있으면 실제 시간으로 다시 그린다
   const blinks = items.some((item) => badgeLook(item.mood).blink)
 
+  useImperativeHandle(ref, () => {
+    const bodies = (): FeedBody[] => {
+      const rect = hostRef.current?.getBoundingClientRect()
+      if (rect === undefined) return []
+      return bodiesRef.current.map((body) => ({ ...body, x: body.x + rect.left, y: body.y + rect.top }))
+    }
+    const actorAt = (clientX: number, clientY: number): FeedBody | null =>
+      bodies().findLast(
+        ({ x, y, halfWidth, halfHeight }) =>
+          Math.abs(clientX - x) <= halfWidth && Math.abs(clientY - y) <= halfHeight,
+      ) ?? null
+    return { bodies, actorAt }
+  }, [])
+
   useEffect(() => {
     const host = hostRef.current
     if (host === null) return
@@ -160,15 +200,17 @@ export function CameraFeedCanvas({
   }, [])
 
   useEffect(() => {
-    const context = canvasRef.current?.getContext('2d')
-    if (!context || size.width <= 0 || size.height <= 0) {
+    const picture = pictureRef.current?.getContext('2d')
+    const labels = labelsRef.current?.getContext('2d')
+    if (!picture || !labels || size.width <= 0 || size.height <= 0) {
       drawRef.current = drawNothing
       return
     }
     const draw = () => {
       // 캔버스 픽셀은 CSS 크기 x ratio이고, 그리기는 CSS 픽셀 좌표로 한다.
-      context.setTransform(ratio, 0, 0, ratio, 0, 0)
-      drawFeed(context, performers, {
+      picture.setTransform(ratio, 0, 0, ratio, 0, 0)
+      labels.setTransform(ratio, 0, 0, ratio, 0, 0)
+      bodiesRef.current = drawFeed(picture, labels, performers, {
         items,
         backdrop: camera.backdrop,
         width: size.width,
@@ -188,32 +230,41 @@ export function CameraFeedCanvas({
     return () => clearInterval(timer)
   }, [blinks])
 
+  const canvasSize = {
+    width: Math.max(1, Math.round(size.width * ratio)),
+    height: Math.max(1, Math.round(size.height * ratio)),
+    style: { width: size.width, height: size.height },
+  }
+
   return (
     <div ref={hostRef} className="relative h-full w-full">
       <canvas
-        ref={canvasRef}
-        width={Math.max(1, Math.round(size.width * ratio))}
-        height={Math.max(1, Math.round(size.height * ratio))}
-        style={{ width: size.width, height: size.height }}
-        className="absolute inset-0"
+        ref={pictureRef}
+        {...canvasSize}
+        className={`absolute inset-0 ${crt ? 'crt-picture' : ''}`}
         role="img"
         aria-label={`${camera.label} 카메라 화면`}
       />
+      {crt && <div data-testid="crt" aria-hidden className="crt pointer-events-none absolute inset-0" />}
+      <canvas ref={labelsRef} {...canvasSize} data-testid="feed-labels" aria-hidden className="absolute inset-0" />
     </div>
   )
 }
 
 function drawFeed(
   context: CanvasRenderingContext2D,
+  labelContext: CanvasRenderingContext2D,
   performers: ReadonlyMap<string, PerformerDef>,
   input: DrawInput,
-): void {
+): FeedBody[] {
   const { items, width, height } = input
   const layout = feedBackdropLayout(input.backdrop, width, height)
   context.clearRect(0, 0, width, height)
+  labelContext.clearRect(0, 0, width, height)
   drawBackdrop(context, layout, input)
 
   const labels: PendingLabel[] = []
+  const bodies: FeedBody[] = []
   for (const item of items) {
     const x = ((item.screenX + 1) / 2) * width
     if (item.kind === 'audience') {
@@ -221,10 +272,13 @@ function drawFeed(
     } else if (item.kind === 'equipment') {
       labels.push(drawEquipment(context, item, x, layout))
     } else {
-      labels.push(drawActor(context, item, x, layout, performers, input.onArtLoad))
+      const { label, body } = drawActor(context, item, x, layout, performers, input.onArtLoad)
+      labels.push(label)
+      bodies.push(body)
     }
   }
-  drawLabels(context, labels, width, height, input.realMs)
+  drawLabels(labelContext, labels, width, height, input.realMs)
+  return bodies
 }
 
 /** 배경 그림을 cover로 깔고 살짝 어둡게 덮는다. 불러오기 전이면 같은 수평선으로 단색 벽·바닥을 칠한다 */
@@ -263,7 +317,7 @@ function drawActor(
   layout: FeedBackdropLayout,
   performers: ReadonlyMap<string, PerformerDef>,
   onArtLoad: () => void,
-): PendingLabel {
+): { label: PendingLabel; body: FeedBody } {
   const unit = layout.image.height * BODY_HEIGHT_RATIO
   const bodyHeight = unit * item.size
   const bottom = layout.footY - liftAboveRest(item, STANDING_CENTER_METERS) * unit
@@ -289,11 +343,8 @@ function drawActor(
     context.strokeRect(x - drawWidth / 2, top, drawWidth, drawHeight)
   }
   return {
-    text: item.label,
-    x,
-    top,
-    borderColor,
-    icon: stageIcon(item),
+    label: { text: item.label, x, top, borderColor, icon: stageIcon(item) },
+    body: { id: item.id, x, y: top + drawHeight / 2, halfWidth: drawWidth / 2, halfHeight: drawHeight / 2 },
   }
 }
 

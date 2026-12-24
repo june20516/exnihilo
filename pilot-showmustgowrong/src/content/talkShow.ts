@@ -1,4 +1,92 @@
-import type { ShowDef } from './types'
+import { CORNER_GAIN_FAST, CORNER_GAIN_SLOW } from './balance'
+import { DEFAULT_CUE_SHEET, stageShow } from './cueSheet'
+import { ARM_WRESTLING_SCRIPTS } from './scripts/armWrestling'
+import { AUDIENCE_STORY_SCRIPTS } from './scripts/audienceStory'
+import { EXPOSE_SCRIPTS } from './scripts/expose'
+import { GUEST_TALK_SCRIPTS } from './scripts/guestTalk'
+import { IMPROV_SCRIPTS } from './scripts/improv'
+import { OPENING_SCRIPTS } from './scripts/opening'
+import type { CornerDef, ShowDef, ShowTemplate } from './types'
+
+const OPENING: CornerDef = {
+  id: 'opening',
+  label: '오프닝',
+  startSummary: '{host:이} 큰 목소리로 방송을 연다',
+  effectSummary: null,
+  emotionGain: null,
+  scripts: OPENING_SCRIPTS,
+  start: {
+    by: 'performer',
+    tag: 'host',
+    action: { pose: 'idle', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
+  },
+}
+
+const GUEST_TALK: CornerDef = {
+  id: 'guestTalk',
+  label: '게스트 토크',
+  startSummary: '{guest:이} {host:에게} 발끈한다',
+  effectSummary: null,
+  emotionGain: null,
+  scripts: GUEST_TALK_SCRIPTS,
+  start: {
+    by: 'performer',
+    tag: 'guest',
+    action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'host' } }] },
+  },
+}
+
+const ARM_WRESTLING: CornerDef = {
+  id: 'armWrestling',
+  label: '팔씨름 대결',
+  startSummary: '{challenger:이} 큰 소리로 도발한다',
+  effectSummary: '흥분이 빨리 쌓인다',
+  emotionGain: { emotion: 'excitement', factor: CORNER_GAIN_FAST },
+  scripts: ARM_WRESTLING_SCRIPTS,
+  start: {
+    by: 'performer',
+    tag: 'challenger',
+    action: { pose: 'idle', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
+  },
+}
+
+const EXPOSE: CornerDef = {
+  id: 'expose',
+  label: '폭로 토크',
+  startSummary: '{host:이} {guest:을} 몰아붙인다',
+  effectSummary: '짜증이 빨리 쌓인다',
+  emotionGain: { emotion: 'irritation', factor: CORNER_GAIN_FAST },
+  scripts: EXPOSE_SCRIPTS,
+  start: {
+    by: 'performer',
+    tag: 'host',
+    action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 2, target: { tag: 'guest' } }] },
+  },
+}
+
+const IMPROV: CornerDef = {
+  id: 'improv',
+  label: '즉석 개그',
+  startSummary: '{panel:이} 큰 웃음을 터뜨린다',
+  effectSummary: '지루함이 천천히 쌓인다',
+  emotionGain: { emotion: 'boredom', factor: CORNER_GAIN_SLOW },
+  scripts: IMPROV_SCRIPTS,
+  start: {
+    by: 'performer',
+    tag: 'panel',
+    action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 2, target: 'none' }] },
+  },
+}
+
+const AUDIENCE_STORY: CornerDef = {
+  id: 'audienceStory',
+  label: '관객 사연',
+  startSummary: '관객석이 술렁인다',
+  effectSummary: '불안이 빨리 쌓인다',
+  emotionGain: { emotion: 'anxiety', factor: CORNER_GAIN_FAST },
+  scripts: AUDIENCE_STORY_SCRIPTS,
+  start: { by: 'audience', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
+}
 
 /**
  * 토크쇼(spec 7.5): 기본 현상만 쓰는 기준 방송.
@@ -6,18 +94,16 @@ import type { ShowDef } from './types'
  * 무대는 z 4 줄에 home spot 4곳을 2.5·3·2.5m 간격(Plan 1과 같음)으로 두고, 관객석은 왼쪽(x 0~3)이다.
  * 카메라 방향은 yaw(도), +x가 0도, +z가 90도다. 서 있는 출연자의 중심 높이는 약 0.85m.
  */
-export const TALK_SHOW: ShowDef = {
+export const TALK_SHOW_TEMPLATE: ShowTemplate = {
   id: 'talkShow',
   name: '한밤의 토크쇼',
   rating: 'TV-14',
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: ['talk', 'studioAudience'],
-  corners: [
-    { label: '오프닝', startTag: 'host' },
-    { label: '게스트 토크', startTag: 'guest' },
-    { label: '게임 코너', startTag: 'athlete' },
-  ],
+  opening: OPENING,
+  cornerPool: [GUEST_TALK, ARM_WRESTLING, EXPOSE, IMPROV, AUDIENCE_STORY],
+  hostGone: '(진행자가 자리를 비웠습니다)',
   cameras: [
     // 앞쪽 가운데 높은 곳에서 무대를 내려다본다. home spot 4곳은 방향 ±36° 안(화각 ±40°)에 들고
     // 관객석 중앙(1.5, 4)은 약 52° 밖이다.
@@ -69,3 +155,6 @@ export const TALK_SHOW: ShowDef = {
   // 평소엔 와이드, 클로즈업(출연자 차례), 와이드, 관객석 순으로 돈다. 출연자 사고는 클로즈업, 장비·관객 사고는 와이드로 본다.
   autoCut: { rotation: ['wide', 'close', 'wide', 'audienceCam'], incidentCamera: 'close', fallbackCamera: 'wide' },
 }
+
+/** 기본 큐시트로 확정한 토크쇼. 테스트와 sim의 기준 방송이다 */
+export const TALK_SHOW: ShowDef = stageShow(TALK_SHOW_TEMPLATE, DEFAULT_CUE_SHEET.corners)

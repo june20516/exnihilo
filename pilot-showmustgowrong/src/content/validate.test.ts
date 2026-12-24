@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TunableDef } from '@/kit/tuning/tuning'
+import { FIXTURE_LINES } from '@/test-support/fixtureLines'
 import { fixtureColor } from '@/test-support/fixtureColor'
 import { COMMON_EMOTION_DEFS } from './emotions'
 import type {
@@ -7,12 +8,16 @@ import type {
   BurstAction,
   BurstDef,
   CameraDef,
+  CornerDef,
+  DirectiveEffect,
   EmotionDef,
   EquipmentDef,
   HabitDef,
+  PersonLines,
   MindDef,
   PerformerDef,
   ReactionDef,
+  ScriptLine,
   ShowDef,
   StaffDef,
 } from './types'
@@ -53,6 +58,16 @@ function makeStaff(overrides: Partial<StaffDef> = {}): StaffDef {
   }
 }
 
+const corner = (id: string, tag: string, action: ActionDef = { pose: 'idle', emits: [] }): CornerDef => ({
+  id,
+  label: id,
+  startSummary: '시작',
+  effectSummary: null,
+  emotionGain: null,
+  scripts: [],
+  start: { by: 'performer', tag, action },
+})
+
 const show: ShowDef = {
   id: 'show1',
   name: '테스트 쇼',
@@ -60,10 +75,11 @@ const show: ShowDef = {
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: [],
+  hostGone: '(진행자 없음)',
   corners: [
-    { label: '코너1', startTag: 'tag-a' },
-    { label: '코너2', startTag: 'tag-b' },
-    { label: '코너3', startTag: 'tag-a' },
+    corner('corner1', 'tag-a'),
+    corner('corner2', 'tag-b'),
+    corner('corner3', 'tag-a'),
   ],
   cameras: [
     {
@@ -270,7 +286,7 @@ describe('validateShow', () => {
 
   it('지시의 expect가 비어 있으면 오류다', () => {
     const blank = makePerformer('a', {
-      directives: [{ id: 'd1', label: '지시', expect: '', action: idleAction }],
+      directives: [{ id: 'd1', label: '지시', expect: '', effect: { kind: 'soothe', emotion: 'boredom', action: idleAction } }],
     })
     const errors = validateShow(show, [blank], [makeStaff()], equipment)
     expect(errors).toContain('빈 예상 결과: d1 (a)')
@@ -284,9 +300,13 @@ describe('validateShow', () => {
             id: 'd1',
             label: '지시',
             expect: '소음 1',
-            action: {
-              pose: 'idle',
-              emits: [{ kind: 'noise', intensity: 1, target: { tag: 'dir-ghost' } }],
+            effect: {
+              kind: 'soothe',
+              emotion: 'boredom',
+              action: {
+                pose: 'idle',
+                emits: [{ kind: 'noise', intensity: 1, target: { tag: 'dir-ghost' } }],
+              },
             },
           },
         ],
@@ -362,21 +382,81 @@ describe('validateShow', () => {
     expect(errors).toContain('예약된 id: 출연자 broadcast')
   })
 
-  it('출연자가 없는 코너 startTag와 corner 트리거 태그는 허용한다', () => {
-    const noTagShow = {
-      ...show,
-      corners: [
-        { label: 'c1', startTag: 'absent' },
-        { label: 'c2', startTag: 'tag-a' },
-        { label: 'c3', startTag: 'tag-a' },
-      ] as ShowDef['corners'],
+  const showWithCorner = (first: CornerDef): ShowDef => ({
+    ...show,
+    corners: [first, show.corners[1], show.corners[2]],
+  })
+  const cornerErrors = (first: CornerDef) =>
+    validateShow(showWithCorner(first), [makePerformer('a')], [makeStaff()], equipment)
+
+  it('여는 태그의 출연자가 없는 코너는 허용한다', () => {
+    expect(cornerErrors(corner('corner1', 'absent'))).toEqual([])
+  })
+
+  it('코너 id가 겹치면 오류', () => {
+    expect(cornerErrors(corner('corner2', 'tag-a'))).toContain('코너 id 중복 오류: corner2')
+  })
+
+  it('코너 시작 행동의 모르는 대상 태그는 오류', () => {
+    const action: ActionDef = {
+      pose: 'angry',
+      emits: [{ kind: 'anger', intensity: 1, target: { tag: 'nobody' } }],
     }
-    const withCorner = [
-      makePerformer('a', {
-        reactions: [reactionWith({ trigger: { kind: 'corner', tag: 'other-lineup' } })],
-      }),
-    ]
-    expect(validateShow(noTagShow, withCorner, [makeStaff()], equipment)).toEqual([])
+    expect(cornerErrors(corner('corner1', 'tag-a', action))).toContain('알 수 없는 태그: nobody (코너 corner1)')
+  })
+
+  it('없는 감정이나 0 이하 배율은 오류', () => {
+    const gained = (emotion: string, factor: number): CornerDef => ({
+      ...corner('corner1', 'tag-a'),
+      emotionGain: { emotion, factor },
+    })
+    expect(cornerErrors(gained('irritation', 1.5))).toEqual([])
+    expect(cornerErrors(gained('envy', 1.5))).toContain('코너 배율 오류: 없는 감정 envy (corner1)')
+    expect(cornerErrors(gained('irritation', 0))).toContain('코너 배율 오류: 0 (corner1)')
+  })
+
+  describe('대본', () => {
+    const scripted = (...lines: ScriptLine[]): CornerDef => ({ ...corner('corner1', 'tag-a'), scripts: [lines] })
+    const line = (text: string): ScriptLine => ({ by: 'host', text })
+
+    it('40자 이하이고 아는 토큰만 쓰면 통과한다', () => {
+      expect(cornerErrors(scripted(line('가'.repeat(40)), line('{guest:을} 부르죠')))).toEqual([])
+    })
+
+    it('빈 대본, 40자를 넘는 줄, 모르는 토큰은 오류', () => {
+      expect(cornerErrors(scripted())).toContain('대본 오류: 빈 대본 (corner1)')
+      expect(cornerErrors(scripted(line(' ')))).toContain('대본 오류: 빈 줄 (corner1)')
+      const long = '가'.repeat(41)
+      expect(cornerErrors(scripted(line(long)))).toContain(`대본 오류: 40자 초과 "${long}" (corner1)`)
+      expect(cornerErrors(scripted(line('{nobody} 안녕')))).toContain('대본 오류: 모르는 토큰 {nobody} (corner1)')
+      expect(cornerErrors(scripted(line('{guest:은} 안녕')))).toContain('대본 오류: 모르는 토큰 {guest:은} (corner1)')
+    })
+
+    it('말투마다 쓴 줄도 똑같이 본다', () => {
+      const styles = { casual: '안녕', shout: '{nobody}! 안녕!', grand: '안녕하오' }
+      expect(cornerErrors(scripted({ by: 'host', text: '안녕하세요', styles }))).toContain(
+        '대본 오류: 모르는 토큰 {nobody} (corner1)',
+      )
+    })
+
+    it('비어 있는 멘트와 토큰이 든 대사는 누구의 무엇인지 알린다', () => {
+      const lineErrors = (lines: PersonLines) =>
+        validateShow(show, [makePerformer('a', { lines })], [makeStaff()], equipment)
+      const { recover } = FIXTURE_LINES
+      expect(lineErrors({ ...FIXTURE_LINES, recover: { ...recover, impact: [] } })).toContain(
+        '대본 오류: 멘트 없음 (a 수습 impact)',
+      )
+      expect(lineErrors({ ...FIXTURE_LINES, stall: [] })).toContain('대본 오류: 멘트 없음 (a 버벅임)')
+      expect(lineErrors({ ...FIXTURE_LINES, resume: ['{guest} 씨'] })).toContain(
+        '대본 오류: 모르는 토큰 {guest} (a 복귀)',
+      )
+      const corners = { corner1: { open: '시작', say: ['{host} 씨'] } }
+      expect(lineErrors({ ...FIXTURE_LINES, corners })).toContain('대본 오류: 모르는 토큰 {host} (a 코너 corner1)')
+      const situational = { corner1: { open: '시작', say: ['말'], about: { hospital: ['{host} 씨'] } } }
+      expect(lineErrors({ ...FIXTURE_LINES, corners: situational })).toContain(
+        '대본 오류: 모르는 토큰 {host} (a 코너 corner1)',
+      )
+    })
   })
 
   describe('스튜디오 밖 좌표', () => {
@@ -712,36 +792,42 @@ describe('validateShow', () => {
       )
     })
 
-    it('7. 지시의 moodShifts는 amount가 0이 아니고 지시받는 출연자의 감정만 가리킨다', () => {
-      const directive = (moodShifts: { emotion: string; amount: number }[]) => ({
+    it('7. 지시의 효과는 실제로 있는 감정과 태그만 가리킨다', () => {
+      const directive = (effect: DirectiveEffect) => ({
         id: 'd1',
         label: '지시',
         expect: '예상',
-        action: idleAction,
-        moodShifts,
+        effect,
       })
-      const errors = (moodShifts: { emotion: string; amount: number }[], mind?: MindDef) =>
-        errorsFor(mind ?? makeMind(), { directives: [directive(moodShifts)] }).join('\n')
-      expect(errors([{ emotion: 'shyness', amount: 5 }])).toBe('')
-      expect(errors([{ emotion: 'irritation', amount: 0 }])).toContain('감정 변화 오류: amount 0 (d1, a)')
-      expect(errors([{ emotion: 'ghost', amount: 5 }])).toContain('없는 감정 오류: moodShifts ghost (a)')
-
       const noPersonal = makeMind({ emotions: [...COMMON_EMOTION_DEFS] })
       delete noPersonal.bursts.shyness
-      expect(errors([{ emotion: 'shyness', amount: 5 }], noPersonal)).toContain(
-        '없는 감정 오류: moodShifts shyness (a)',
-      )
-
-      // mind 없는 출연자는 공용 4개 id로만 검사한다
-      const noMind = (moodShifts: { emotion: string; amount: number }[]) =>
+      const errors = (effect: DirectiveEffect, mind: MindDef = makeMind()) =>
         validateShow(
           show,
-          [makePerformer('a', { directives: [directive(moodShifts)] }), makePerformer('b')],
+          [
+            makePerformer('a', { mind, directives: [directive(effect)] }),
+            makePerformer('b', { tags: ['rival'], mind: noPersonal }),
+          ],
           [makeStaff()],
           equipment,
         ).join('\n')
-      expect(noMind([{ emotion: 'boredom', amount: 5 }])).toBe('')
-      expect(noMind([{ emotion: 'shyness', amount: 5 }])).toContain('없는 감정 오류: moodShifts shyness (a)')
+
+      const own: ((emotion: string) => DirectiveEffect)[] = [
+        (emotion) => ({ kind: 'release', emotion }),
+        (emotion) => ({ kind: 'soothe', emotion, action: idleAction }),
+      ]
+      for (const effect of own) {
+        expect(errors(effect('shyness'))).toBe('')
+        expect(errors(effect('ghost'))).toContain('없는 감정 오류: 지시 d1 ghost (a)')
+        expect(errors(effect('shyness'), noPersonal)).toContain('없는 감정 오류: 지시 d1 shyness (a)')
+      }
+
+      // 부추기기는 지시받는 사람이 아니라 상대의 감정을 가리킨다
+      const goad = (tag: string, emotion: string) => 
+        errors({ kind: 'goad', target: { tag }, emotion, action: idleAction })
+      expect(goad('rival', 'irritation')).toBe('')
+      expect(goad('rival', 'shyness')).toContain('없는 감정 오류: 지시 d1 shyness (b)')
+      expect(goad('nobody', 'irritation')).toContain('알 수 없는 태그: nobody (a)')
     })
   })
 })

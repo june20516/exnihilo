@@ -15,8 +15,12 @@ export interface HoverTipState extends HoverTipContent {
   y: number
 }
 
-/** 호버 설명을 붙인 대상과 그 자리(스튜디오 영역 안의 CSS 좌표). 내용은 매 view마다 다시 구한다. */
+/** 출연자를 보고 조작할 수 있는 화면 */
+export type HoverSurface = 'studio' | 'monitor'
+
+/** 호버 설명을 붙인 대상과 그 자리(그 화면 칸 안의 CSS 좌표). 내용은 매 view마다 다시 구한다. */
 export interface HoverAnchor {
+  surface: HoverSurface
   hit: StudioHit
   x: number
   y: number
@@ -100,7 +104,7 @@ export function hoverTipContent(
 }
 
 /**
- * 고정된 자리에 띄울 호버 설명을 지금 view로 다시 만든다. 장비 상태가 바뀌면 내용이 바뀌고,
+ * 처음 올라간 자리에 띄울 호버 설명을 지금 view로 다시 만든다. 장비 상태가 바뀌면 내용이 바뀌고,
  * 현상이 사라졌거나 설명할 대상이 아니면 null(설명을 닫는다).
  */
 export function resolveHoverTip(

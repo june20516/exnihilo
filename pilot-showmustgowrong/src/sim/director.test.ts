@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   FATIGUE_MISFIRE_PER_POINT,
+  GOAD_AMOUNT,
   OVERDO_MULTIPLIER,
+  SOOTHE_AMOUNT,
   STAFF_FATIGUE_MISFIRE_PER_POINT,
 } from '@/content/balance'
-import type { ActionDef, MoodShift, PerformerDef, StaffDef } from '@/content/types'
+import type { ActionDef, DirectiveEffect, PerformerDef, StaffDef } from '@/content/types'
 import { createRng, type RngState } from '@/kit/rng'
 import { fixtureColor } from '@/test-support/fixtureColor'
-import { Director, type DirectiveOutcome } from './director'
+import { Director, usesTolerance, type DirectiveOutcome } from './director'
 
 const SHOUT: ActionDef = {
   pose: 'angry',
@@ -19,10 +21,19 @@ const SHOUT: ActionDef = {
   ],
 }
 
-const VENT_SHIFTS: MoodShift[] = [
-  { emotion: 'irritation', amount: -4 },
-  { emotion: 'excitement', amount: 2 },
-]
+const GOAD: DirectiveEffect = { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation', action: SHOUT }
+const RELEASE: DirectiveEffect = { kind: 'release', emotion: 'irritation' }
+const SOOTHE: DirectiveEffect = { kind: 'soothe', emotion: 'irritation', action: SHOUT }
+
+/** 엇나가지 않은 shout의 결과 */
+const PLAIN_SHOUT: DirectiveOutcome = {
+  kind: 'executed',
+  misfired: false,
+  label: '소리쳐',
+  effect: GOAD,
+  amount: GOAD_AMOUNT,
+  sizeShift: 0,
+}
 
 function performer(
   id: string,
@@ -42,9 +53,9 @@ function performer(
     tags: [],
     reactions: [],
     directives: [
-      { id: 'shout', label: '소리쳐', expect: '분노 2', action: SHOUT },
-      { id: 'zero', label: '영', expect: '변화 0', action: SHOUT, moodShifts: [{ emotion: 'irritation', amount: 0 }] },
-      { id: 'vent', label: '털어놔', expect: '짜증 -4', action: SHOUT, moodShifts: VENT_SHIFTS },
+      { id: 'shout', label: '소리쳐', expect: '분노 2', effect: GOAD },
+      { id: 'release', label: '터뜨려', expect: '터짐', effect: RELEASE },
+      { id: 'soothe', label: '진정해', expect: '짜증이 내려감', effect: SOOTHE },
     ],
     misfire,
   }
@@ -118,7 +129,7 @@ describe('Director 출연자 지시', () => {
     // seed 7 첫 난수 0.01은 확률이 있었다면 엇나갔을 값이다
     const rng = createRng(7)
     const [outcome, after] = director.directPerformer('over', 'shout', rng)
-    expect(outcome).toEqual({ kind: 'executed', misfired: false, action: SHOUT, label: '소리쳐', moodShifts: [] })
+    expect(outcome).toEqual(PLAIN_SHOUT)
     expect(after).toEqual(rng)
   })
 
@@ -131,53 +142,56 @@ describe('Director 출연자 지시', () => {
     expect(afterSecond.cursor).toBe(afterFirst.cursor + 1)
   })
 
-  /** 이전 지시 priorCount번(shout) 뒤 vent 지시를 내린다. 같은 시드면 엇나감 판정도 같다. */
-  function ventAfter(id: string, priorCount: number, seed: number, directiveId = 'vent') {
+  /** 이전 지시 priorCount번(shout) 뒤 지시를 내린다. 같은 시드면 엇나감 판정도 같다. */
+  function directAfter(id: string, directiveId: string, seed: number, priorCount = 5) {
     const director = makeDirector()
     const prior = direct(director, id, priorCount, createRng(seed))
-    return director.directPerformer(id, directiveId, prior.rng)
+    return executedOf(director.directPerformer(id, directiveId, prior.rng)[0])
   }
 
-  it('감정 변화는 엇나가지 않으면 그대로, overdo면 1.5배, awkward면 부호가 반대다', () => {
-    const [plain] = ventAfter('over', 1, 1)
-    expect(plain).toMatchObject({ kind: 'executed', misfired: false, moodShifts: VENT_SHIFTS })
-
-    const overdone = executedOf(ventAfter('over', 5, MISFIRE_SEED)[0])
-    expect(overdone.misfired).toBe(true)
-    expect(overdone.moodShifts).toEqual([
-      { emotion: 'irritation', amount: -4 * OVERDO_MULTIPLIER },
-      { emotion: 'excitement', amount: 2 * OVERDO_MULTIPLIER },
-    ])
-
-    const awkward = executedOf(ventAfter('awk', 5, MISFIRE_SEED)[0])
-    expect(awkward.misfired).toBe(true)
-    expect(awkward.moodShifts).toEqual([
-      { emotion: 'irritation', amount: 4 },
-      { emotion: 'excitement', amount: -2 },
-    ])
+  it.each([
+    ['shout', GOAD_AMOUNT, 0],
+    ['release', 0, 0],
+    ['soothe', -SOOTHE_AMOUNT, 0],
+  ] as const)('엇나가지 않은 %s의 감정 변화는 %d, 터짐 크기 이동은 %d다', (directiveId, amount, sizeShift) => {
+    expect(directAfter('over', directiveId, CLEAN_SEED)).toMatchObject({ misfired: false, amount, sizeShift })
   })
 
-  it('awkward 반전은 amount 0에서 -0을 만들지 않는다', () => {
-    const outcome = executedOf(ventAfter('awk', 5, MISFIRE_SEED, 'zero')[0])
-    expect(outcome.misfired).toBe(true)
-    expect(Object.is(outcome.moodShifts[0].amount, 0)).toBe(true)
+  it.each([
+    ['over', 'shout', GOAD_AMOUNT * OVERDO_MULTIPLIER, 0],
+    ['awk', 'shout', GOAD_AMOUNT / 2, 0],
+    ['over', 'release', 0, 1],
+    ['awk', 'release', 0, -1],
+    ['over', 'soothe', -SOOTHE_AMOUNT * OVERDO_MULTIPLIER, 0],
+    ['awk', 'soothe', SOOTHE_AMOUNT, 0],
+  ] as const)('%s가 %s에서 엇나가면 감정 변화는 %d, 터짐 크기 이동은 %d다', (id, directiveId, amount, sizeShift) => {
+    expect(directAfter(id, directiveId, MISFIRE_SEED)).toMatchObject({ misfired: true, amount, sizeShift })
   })
 
-  it('감정 변화가 없는 지시의 moodShifts는 빈 배열이다', () => {
-    const [outcome] = makeDirector().directPerformer('over', 'shout', createRng(1))
-    expect(outcome).toMatchObject({ kind: 'executed', moodShifts: [] })
-  })
-
-  it('감정 변화가 있어도 엇나감 난수 소비 횟수는 같다', () => {
+  it('지시 종류가 달라도 엇나감 난수 소비 횟수는 같다', () => {
     for (const [id, prior] of [['over', 1], ['over', 5], ['never', 3]] as const) {
-      const director = makeDirector()
-      const start = direct(director, id, prior, createRng(MISFIRE_SEED)).rng
-      const same = makeDirector()
-      direct(same, id, prior, createRng(MISFIRE_SEED))
-      const [, withShifts] = director.directPerformer(id, 'vent', start)
-      const [, without] = same.directPerformer(id, 'shout', start)
-      expect(withShifts.cursor).toBe(without.cursor)
+      const cursors = ['shout', 'release', 'soothe'].map((directiveId) => {
+        const director = makeDirector()
+        const start = direct(director, id, prior, createRng(MISFIRE_SEED)).rng
+        return director.directPerformer(id, directiveId, start)[1].cursor
+      })
+      expect(new Set(cursors).size).toBe(1)
     }
+  })
+
+  it('달래기만 내성을 쓰지 않는다', () => {
+    const uses = performer('a', 'low', 'never').directives.map((directive) => [directive.id, usesTolerance(directive)])
+    expect(uses).toEqual([['shout', true], ['release', true], ['soothe', false]])
+  })
+
+  it('내성을 다 쓴 출연자를 달래도 이탈하지 않고 누적 피로만 1 오른다', () => {
+    const director = makeDirector()
+    const { rng } = direct(director, 'low', 2, createRng(CLEAN_SEED))
+    const [outcome] = director.directPerformer('low', 'soothe', rng)
+    expect(outcome.kind).toBe('executed')
+    expect(director.isWalkedOut('low')).toBe(false)
+    expect(director.directivesUsed('low')).toBe(2)
+    expect(director.fatigue).toBe(3)
   })
 
   it('이미 이탈한 출연자에게 지시하면 오류를 던진다', () => {
@@ -204,35 +218,43 @@ describe('Director 출연자 지시', () => {
       kind: 'executed',
       misfired: true,
       label: '소리쳐',
-      moodShifts: [],
-      action: {
-        pose: 'angry',
-        move: { type: 'dash', toward: 'nearestPerformer', speed: 6 },
-        emits: [
-          { kind: 'anger', intensity: 3, target: 'none' },
-          { kind: 'noise', intensity: 2, target: 'none' },
-          { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
-        ],
+      effect: {
+        ...GOAD,
+        action: {
+          pose: 'angry',
+          move: { type: 'dash', toward: 'nearestPerformer', speed: 6 },
+          emits: [
+            { kind: 'anger', intensity: 3, target: 'none' },
+            { kind: 'noise', intensity: 2, target: 'none' },
+            { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
+          ],
+        },
       },
+      amount: GOAD_AMOUNT * OVERDO_MULTIPLIER,
+      sizeShift: 0,
     })
   })
 
   it('엇나가지 않는 시드에서는 원본 action을 그대로 돌려준다', () => {
     const director = makeDirector()
     const { outcome } = direct(director, 'over', 6, createRng(CLEAN_SEED))
-    expect(outcome).toEqual({ kind: 'executed', misfired: false, action: SHOUT, label: '소리쳐', moodShifts: [] })
+    expect(outcome).toEqual(PLAIN_SHOUT)
   })
 
   it('awkward가 엇나가면 강도 -1이고 0이 되는 emit은 제거된다', () => {
     const director = makeDirector()
     const { outcome } = direct(director, 'awk', 6, createRng(MISFIRE_SEED))
     expect(outcome).toMatchObject({ kind: 'executed', misfired: true })
-    if (outcome.kind !== 'executed') return
-    expect(outcome.action.emits).toEqual([
-      { kind: 'anger', intensity: 1, target: 'none' },
-      { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
-    ])
-    expect(outcome.action.move).toEqual(SHOUT.move)
+    expect(executedOf(outcome).effect).toEqual({
+      ...GOAD,
+      action: {
+        ...SHOUT,
+        emits: [
+          { kind: 'anger', intensity: 1, target: 'none' },
+          { kind: 'laughter', intensity: 'causePlusOne', target: 'cause' },
+        ],
+      },
+    })
   })
 
   it('엇나감 변환은 원본 ActionDef를 바꾸지 않는다', () => {
@@ -248,7 +270,7 @@ describe('Director 출연자 지시', () => {
     direct(director, 'awk', 5, createRng(MISFIRE_SEED))
     const rng = createRng(MISFIRE_SEED)
     const [outcome, after] = director.directPerformer('never', 'shout', rng)
-    expect(outcome).toEqual({ kind: 'executed', misfired: false, action: SHOUT, label: '소리쳐', moodShifts: [] })
+    expect(outcome).toEqual(PLAIN_SHOUT)
     expect(after).toEqual(rng)
   })
 

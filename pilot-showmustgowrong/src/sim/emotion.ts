@@ -1,5 +1,6 @@
 import {
   DEFAULT_THRESHOLDS,
+  EMOTION_HOLD_SHOW_SECONDS,
   EVENT_REASON_SHOW_SECONDS,
   INTENSITY_EMOTION_FACTOR,
   RELIEF_AMOUNT,
@@ -11,6 +12,7 @@ import {
 } from '@/content/balance'
 import type {
   EmotionDef,
+  EmotionGain,
   EmotionId,
   EmotionThresholds,
   MindDef,
@@ -21,7 +23,7 @@ import type {
   ShowDef,
 } from '@/content/types'
 import type { PhenomenonEvent } from './phenomena'
-import { stepsToShowSeconds } from './showClock'
+import { showSecondsToSteps, stepsToShowSeconds } from './showClock'
 
 export type ReasonSource =
   | { type: 'event'; event: PhenomenonEvent }
@@ -45,6 +47,8 @@ export interface StageChange {
 export interface ActiveSituations {
   /** 화면(방송)에 잡히고 있는가. offScreen은 이것의 반대다 */
   onAir: boolean
+  /** 송출 중인 추적 카메라가 따라붙어 있는가 */
+  closeUp: boolean
   silence: boolean
   nearTags: readonly string[]
   showTraits: readonly string[]
@@ -55,7 +59,8 @@ export type Stage = 0 | 1 | 2
 /** 시간이 지나며 줄어드는 이유(사건, 지시, 후련함)의 수명 정보 */
 interface Decay {
   initial: number
-  startStep: number
+  /** 이 스텝까지는 줄지 않고, 그 뒤 showSeconds에 걸쳐 0이 된다 */
+  holdUntilStep: number
   showSeconds: number
 }
 
@@ -76,6 +81,7 @@ function situationKey(situation: Situation): string {
   switch (situation.kind) {
     case 'offScreen':
     case 'onScreen':
+    case 'closeUp':
     case 'silence':
       return situation.kind
     case 'nearTag':
@@ -94,6 +100,8 @@ function isSituationActive(
       return !active.onAir
     case 'onScreen':
       return active.onAir
+    case 'closeUp':
+      return active.closeUp
     case 'silence':
       return active.silence
     case 'nearTag':
@@ -101,6 +109,11 @@ function isSituationActive(
     case 'showTrait':
       return active.showTraits.includes(situation.trait)
   }
+}
+
+/** 새로 쌓이는 양에 곱할 코너 배율. 줄어드는 양이나 다른 감정이면 1이다 */
+function gainFactor(gain: EmotionGain | null, emotion: EmotionId, amount: number): number {
+  return gain !== null && gain.emotion === emotion && amount > 0 ? gain.factor : 1
 }
 
 type SituationSensitivity = Extract<SensitivityDef, { on: 'situation' }>
@@ -122,7 +135,8 @@ export class Mind {
     this.lastStep = step
   }
 
-  perceive(event: PhenomenonEvent, targetsSelf: boolean, step: number): void {
+  /** 사건을 느낀다. gain은 지금 코너의 감정 배율이다 */
+  perceive(event: PhenomenonEvent, targetsSelf: boolean, step: number, gain: EmotionGain | null = null): void {
     for (const sensitivity of this.def.sensitivities) {
       if (sensitivity.on !== 'event' || sensitivity.kind !== event.kind) continue
       if (sensitivity.scope === 'targetsSelf' && !targetsSelf) continue
@@ -139,7 +153,8 @@ export class Mind {
       const amount =
         sensitivity.amount *
         INTENSITY_EMOTION_FACTOR[event.intensity] *
-        this.repeatMultiplier(sameReasons.length)
+        this.repeatMultiplier(sameReasons.length) *
+        gainFactor(gain, sensitivity.emotion, sensitivity.amount)
       this.addDecaying(
         sensitivity.emotion,
         { type: 'event', event },
@@ -147,47 +162,42 @@ export class Mind {
         EVENT_REASON_SHOW_SECONDS,
         step,
       )
+      // 버릇의 기척(강도 0)은 감정을 조금 올릴 뿐 유지시키지 않는다.
+      if (event.intensity >= 1 && amount > 0) this.holdEmotion(sensitivity.emotion, step)
     }
   }
 
-  addDirective(shifts: readonly MoodShift[], label: string, step: number): void {
-    for (const shift of shifts) {
-      const sameCount = this.reasons.filter(
-        (reason) =>
-          reason.emotion === shift.emotion &&
-          reason.source.type === 'directive' &&
-          reason.source.label === label &&
-          this.isAlive(reason, step),
-      ).length
-      this.addDecaying(
-        shift.emotion,
-        { type: 'directive', label },
-        shift.amount * this.repeatMultiplier(sameCount),
-        EVENT_REASON_SHOW_SECONDS,
-        step,
-      )
-    }
+  /**
+   * 지시로 감정을 올리거나(부추기기) 내린다(달래기). 같은 지시를 반복해도 양은 줄지 않는다.
+   * 감정이 움직였는지 돌려준다. 쌓인 것이 없으면 달래도 움직이지 않는다.
+   */
+  addDirective(shift: MoodShift, label: string, step: number): boolean {
+    if (shift.amount < 0) return this.lower(shift.emotion, -shift.amount)
+    this.addDecaying(
+      shift.emotion,
+      { type: 'directive', label },
+      shift.amount,
+      EVENT_REASON_SHOW_SECONDS,
+      step,
+    )
+    this.holdEmotion(shift.emotion, step)
+    return true
   }
 
-  /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다 */
-  advance(situations: ActiveSituations, step: number): StageChange[] {
+  /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다. gain은 지금 코너의 감정 배율이다 */
+  advance(situations: ActiveSituations, step: number, gain: EmotionGain | null = null): StageChange[] {
     const showMinutes = Math.max(
       0,
       stepsToShowSeconds(step - this.lastStep, this.show) / SECONDS_PER_MINUTE,
     )
     this.lastStep = Math.max(this.lastStep, step)
     this.updateDecaying(step)
-    this.updateSituations(situations, showMinutes)
+    this.updateSituations(situations, showMinutes, gain)
     return this.updateStages(step)
   }
 
   value(emotion: EmotionId): number {
-    const baseline = this.def.baseline?.[emotion] ?? 0
-    let total = baseline
-    for (const reason of this.reasons) {
-      if (reason.emotion === emotion) total += reason.amount
-    }
-    return clamp(total, 0, 100)
+    return clamp(this.rawValue(emotion), 0, 100)
   }
 
   stage(emotion: EmotionId): Stage {
@@ -212,17 +222,21 @@ export class Mind {
       }))
   }
 
+  /** 그 감정을 가장 크게 올리고 있는 사건. 사건 이유가 없으면 null */
+  topEvent(emotion: EmotionId): PhenomenonEvent | null {
+    for (const { source } of this.topReasons(emotion, this.reasons.length)) {
+      if (source.type === 'event') return source.event
+    }
+    return null
+  }
+
   /** 그 감정의 단계 문턱(개인 설정이 없으면 기본값) */
   thresholds(emotion: EmotionId): EmotionThresholds {
     return this.def.thresholds?.[emotion] ?? DEFAULT_THRESHOLDS
   }
 
   relieveSmall(emotion: EmotionId): void {
-    for (const reason of this.reasons) {
-      if (reason.emotion !== emotion || reason.amount <= 0) continue
-      reason.amount *= SMALL_BURST_KEEP
-      if (reason.decay) reason.decay.initial *= SMALL_BURST_KEEP
-    }
+    this.scalePositive(emotion, SMALL_BURST_KEEP)
   }
 
   catharsis(emotion: EmotionId, step: number): void {
@@ -245,6 +259,38 @@ export class Mind {
     this.lastStep = step
   }
 
+  /** 0~100으로 자르기 전의 값 */
+  private rawValue(emotion: EmotionId): number {
+    let total = this.def.baseline?.[emotion] ?? 0
+    for (const reason of this.reasons) {
+      if (reason.emotion === emotion) total += reason.amount
+    }
+    return total
+  }
+
+  /**
+   * 쌓인 이유를 고르게 덜어 보이는 값을 amount만큼 내린다. 음수 이유를 붙이면 그것이 먼저 풀려
+   * 유지 중이던 감정이 되돌아오므로 쌓인 것 자체를 줄인다. 평소 값보다 아래로는 내려가지 않는다.
+   * 덜어낼 것이 있었는지 돌려준다.
+   */
+  private lower(emotion: EmotionId, amount: number): boolean {
+    const piled = this.reasons
+      .filter((reason) => reason.emotion === emotion && reason.amount > 0)
+      .reduce((sum, reason) => sum + reason.amount, 0)
+    if (piled === 0) return false
+    const excess = this.rawValue(emotion) - (this.value(emotion) - amount)
+    this.scalePositive(emotion, Math.max(0, 1 - excess / piled))
+    return true
+  }
+
+  private scalePositive(emotion: EmotionId, ratio: number): void {
+    for (const reason of this.reasons) {
+      if (reason.emotion !== emotion || reason.amount <= 0) continue
+      reason.amount *= ratio
+      if (reason.decay) reason.decay.initial *= ratio
+    }
+  }
+
   private repeatMultiplier(aliveCount: number): number {
     const index = Math.min(aliveCount, REPEAT_MULTIPLIERS.length - 1)
     return REPEAT_MULTIPLIERS[index]
@@ -261,8 +307,19 @@ export class Mind {
       emotion,
       source,
       amount,
-      decay: { initial: amount, startStep: step, showSeconds },
+      decay: { initial: amount, holdUntilStep: step, showSeconds },
     })
+  }
+
+  /** 그 감정을 올린 사건·지시 이유를 모두 지금 남은 양에서 다시 유지한다(spec 1절) */
+  private holdEmotion(emotion: EmotionId, step: number): void {
+    const holdUntilStep = step + showSecondsToSteps(EMOTION_HOLD_SHOW_SECONDS, this.show)
+    for (const reason of this.reasons) {
+      if (reason.emotion !== emotion || !reason.decay || reason.amount <= 0) continue
+      reason.amount = this.decayedAmount(reason.decay, step)
+      reason.decay.initial = reason.amount
+      reason.decay.holdUntilStep = holdUntilStep
+    }
   }
 
   /** 아직 0으로 줄지 않은 사건·지시·후련함 이유인가 */
@@ -271,8 +328,14 @@ export class Mind {
     return this.elapsedShowSeconds(reason.decay, step) < reason.decay.showSeconds
   }
 
+  /** 유지가 끝난 뒤 지난 극 중 초 */
   private elapsedShowSeconds(decay: Decay, step: number): number {
-    return stepsToShowSeconds(step - decay.startStep, this.show)
+    return stepsToShowSeconds(Math.max(0, step - decay.holdUntilStep), this.show)
+  }
+
+  private decayedAmount(decay: Decay, step: number): number {
+    const elapsed = this.elapsedShowSeconds(decay, step)
+    return decay.initial * Math.max(0, 1 - elapsed / decay.showSeconds)
   }
 
   private updateDecaying(step: number): void {
@@ -280,16 +343,14 @@ export class Mind {
       (reason) => !reason.decay || this.isAlive(reason, step),
     )
     for (const reason of this.reasons) {
-      if (!reason.decay) continue
-      const elapsed = this.elapsedShowSeconds(reason.decay, step)
-      reason.amount =
-        reason.decay.initial * (1 - elapsed / reason.decay.showSeconds)
+      if (reason.decay) reason.amount = this.decayedAmount(reason.decay, step)
     }
   }
 
   private updateSituations(
     situations: ActiveSituations,
     showMinutes: number,
+    gain: EmotionGain | null,
   ): void {
     const handled = new Set<string>()
     for (const sensitivity of this.def.sensitivities) {
@@ -298,7 +359,7 @@ export class Mind {
       const id = `${sensitivity.emotion}/${key}`
       if (handled.has(id)) continue
       handled.add(id)
-      this.updateSituation(sensitivity, key, situations, showMinutes)
+      this.updateSituation(sensitivity, key, situations, showMinutes, gain)
     }
   }
 
@@ -307,6 +368,7 @@ export class Mind {
     key: string,
     situations: ActiveSituations,
     showMinutes: number,
+    gain: EmotionGain | null,
   ): void {
     const existing = this.reasons.find(
       (reason) =>
@@ -316,14 +378,15 @@ export class Mind {
         reason.source.key === key,
     )
     if (isSituationActive(sensitivity.situation, situations)) {
-      const gain = sensitivity.perShowMinute * showMinutes
+      const { emotion, perShowMinute } = sensitivity
+      const rise = perShowMinute * showMinutes * gainFactor(gain, emotion, perShowMinute)
       if (existing) {
-        existing.amount = Math.min(SITUATION_CAP, existing.amount + gain)
-      } else if (gain > 0) {
+        existing.amount = Math.min(SITUATION_CAP, existing.amount + rise)
+      } else if (rise > 0) {
         this.reasons.push({
-          emotion: sensitivity.emotion,
+          emotion,
           source: { type: 'situation', key, label: sensitivity.label },
-          amount: Math.min(SITUATION_CAP, gain),
+          amount: Math.min(SITUATION_CAP, rise),
           decay: null,
         })
       }

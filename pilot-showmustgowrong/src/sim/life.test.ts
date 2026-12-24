@@ -31,6 +31,7 @@ import {
   type LifeContext,
   type LifeMember,
   type LifeOutput,
+  releaseSize,
 } from './life'
 import { Mind } from './emotion'
 import { pickWeighted } from './habits'
@@ -115,7 +116,7 @@ function habit(id: string, overrides: Partial<HabitDef> = {}): HabitDef {
 }
 
 function member(id: string, overrides: Partial<LifeMember> = {}): LifeMember {
-  return { id, x: 0, y: 0, z: 0, onAir: true, resting: false, nearTags: [], ...overrides }
+  return { id, x: 0, y: 0, z: 0, onAir: true, closeUp: false, resting: false, nearTags: [], ...overrides }
 }
 
 function perceiver(id: string): Perceiver {
@@ -135,6 +136,7 @@ function makeEvent(overrides: Partial<PhenomenonEvent> = {}): PhenomenonEvent {
     step: 0,
     causeId: null,
     depth: 1,
+    fromBurst: false,
     ...overrides,
   }
 }
@@ -337,6 +339,7 @@ describe('터짐', () => {
       actorId: 'a',
       emotion: 'irritation',
       stage2Step: 0,
+      directed: false,
     })
   })
 
@@ -459,15 +462,92 @@ describe('터짐', () => {
   })
 })
 
+describe('지시로 터뜨리기', () => {
+  /** 짜증이 value인 출연자. 저절로 터지지 않게 단계만 정한다 */
+  function lifeAt(value: number): StudioLife {
+    const life = stage2Life(1, 0)
+    life.addDirective('a', { emotion: 'irritation', amount: value }, '지시', 0)
+    life.tick({ step: 0, silence: false, members: [member('a', { resting: true })], lastLineStep: 0 })
+    return life
+  }
+  const irritation = (life: StudioLife) => life.emotions('a')[0].value
+
+  it.each([
+    [0, 0, 'fizzle'],
+    [1, 0, 'small'],
+    [2, 0, 'big'],
+    [0, 1, 'small'],
+    [1, 1, 'big'],
+    [2, 1, 'big'],
+    [0, -1, 'fizzle'],
+    [1, -1, 'fizzle'],
+    [2, -1, 'small'],
+  ] as const)('%d단계에서 크기 이동이 %d이면 %s다', (stage, shift, size) => {
+    expect(releaseSize(stage, shift)).toBe(size)
+  })
+
+  it('0단계면 null이고 감정도 기록도 그대로다', () => {
+    const life = lifeAt(30)
+    expect(life.release('a', 'irritation', 0, 10)).toBeNull()
+    expect(irritation(life)).toBeCloseTo(30)
+    expect(life.burstRecords()).toEqual([])
+  })
+
+  it('1단계면 작은 터짐이고 감정이 조금 줄며, 저절로 나는 작은 터짐의 쿨다운이 시작된다', () => {
+    const life = lifeAt(60)
+    expect(life.release('a', 'irritation', 0, 10)).toMatchObject({ size: 'small', intense: false })
+    expect(irritation(life)).toBeCloseTo(60 * SMALL_BURST_KEEP)
+    expect(life.burstRecords()).toMatchObject([{ step: 10, actorId: 'a', emotion: 'irritation', size: 'small', directed: true }])
+    const cooldown = showSecondsToSteps(SMALL_BURST_COOLDOWN_SHOW_SECONDS, TALK_SHOW)
+    const later = run(life, ['a'], TICK_STEPS, cooldown, { nudge: false })
+    expect(bursts(later).filter(({ output }) => output.size === 'small')).toEqual([])
+  })
+
+  it('2단계면 큰 터짐이고 감정이 비워진다', () => {
+    const life = lifeAt(85)
+    expect(life.release('a', 'irritation', 0, 10)).toMatchObject({ size: 'big', intense: false })
+    expect(irritation(life)).toBe(0)
+  })
+
+  it('값이 100이면 더 센 큰 터짐이다', () => {
+    expect(lifeAt(100).release('a', 'irritation', 0, 10)).toMatchObject({ size: 'big', intense: true })
+  })
+
+  it('엇나가면 한 단계 크거나 작게 터진다', () => {
+    expect(lifeAt(60).release('a', 'irritation', 1, 10)).toMatchObject({ size: 'big' })
+    expect(lifeAt(85).release('a', 'irritation', -1, 10)).toMatchObject({ size: 'small' })
+  })
+
+  it('원인은 가장 큰 사건 이유이고, 사건 이유가 없으면 null이다', () => {
+    const event = makeEvent({ intensity: 1 })
+    const life = stage2Life(1, 0, {
+      sensitivities: [{ emotion: 'irritation', on: 'event', kind: 'noise', scope: 'perceived', amount: 10 }],
+    })
+    life.perceive([event], [perceiver('a')], 0)
+    life.addDirective('a', { emotion: 'irritation', amount: 60 }, '지시', 0)
+    life.tick({ step: 0, silence: false, members: [member('a', { resting: true })], lastLineStep: 0 })
+    // 가장 큰 이유는 지시지만 연쇄는 사건에 잇는다
+    expect(life.release('a', 'irritation', 0, 10)?.cause).toEqual(event)
+    expect(lifeAt(60).release('a', 'irritation', 0, 10)?.cause).toBeNull()
+  })
+
+  it('마음이 없는 출연자는 싱겁게 끝난다', () => {
+    expect(makeLife(1, [performer('a')]).release('a', 'irritation', 1, 0)).toBeNull()
+  })
+})
+
 it('단계 진입 줄은 같은 감정·단계에 실제 12초 안에 두 번 나오지 않는다', () => {
   const cooldown = showSecondsToSteps(STAGE_LINE_COOLDOWN_SHOW_SECONDS, TALK_SHOW)
   const life = makeLife(1, [performer('a', mindDef())])
-  life.addDirective('a', [{ emotion: 'irritation', amount: 60 }], 'a', 0)
-  const entered = run(life, ['a'], 0, 390, { nudge: false })
+  life.addDirective('a', { emotion: 'irritation', amount: 60 }, 'a', 0)
+  const entered = run(life, ['a'], 0, 30, { nudge: false })
+  // 감정은 자극 뒤 유지되므로, 쿨다운 안에 1단계에서 내려오게 달랜다
+  life.addDirective('a', { emotion: 'irritation', amount: -40 }, '달램', 60)
+  entered.push(...run(life, ['a'], 60, 390, { nudge: false }))
   expect(stages(entered).map(({ step, output }) => [step, output.stage])).toEqual([[0, 1]])
   expect(life.mood('a')?.stage).toBe(0)
 
-  life.addDirective('a', [{ emotion: 'irritation', amount: 20 }], 'b', 390)
+  life.addDirective('a', { emotion: 'irritation', amount: 40 }, 'b', 390)
   const reentered = run(life, ['a'], 420, 600, { nudge: false })
   expect(life.mood('a')?.stage).toBe(1)
   expect(stages(reentered)).toEqual([])
@@ -476,9 +556,11 @@ it('단계 진입 줄은 같은 감정·단계에 실제 12초 안에 두 번 �
 
 it('단계 진입 기록은 줄 쿨다운에 생략된 진입도 남긴다', () => {
   const life = makeLife(1, [performer('a', mindDef())])
-  life.addDirective('a', [{ emotion: 'irritation', amount: 60 }], 'a', 0)
-  run(life, ['a'], 0, 390, { nudge: false })
-  life.addDirective('a', [{ emotion: 'irritation', amount: 20 }], 'b', 390)
+  life.addDirective('a', { emotion: 'irritation', amount: 60 }, 'a', 0)
+  run(life, ['a'], 0, 30, { nudge: false })
+  life.addDirective('a', { emotion: 'irritation', amount: -40 }, '달램', 60)
+  run(life, ['a'], 60, 390, { nudge: false })
+  life.addDirective('a', { emotion: 'irritation', amount: 40 }, 'b', 390)
   const reentered = run(life, ['a'], 420, 600, { nudge: false })
   // 다시 들어간 1단계는 줄이 없지만(쿨다운) 기록은 남는다
   expect(stages(reentered)).toEqual([])
@@ -779,7 +861,7 @@ describe('habit 대상 해석', () => {
 
 it('resetAll 뒤에는 단계 0이고 2단계 유예 중이던 감정도 터지지 않는다', () => {
   const life = makeLife(2, [performer('a', mindDef({ bursts: BURSTS }))])
-  life.addDirective('a', [{ emotion: 'irritation', amount: 90 }], '지시', 0)
+  life.addDirective('a', { emotion: 'irritation', amount: 90 }, '지시', 0)
   expect(run(life, ['a'], 0, 0, { nudge: false })).not.toEqual([])
   expect(life.mood('a')?.stage).toBe(2)
 
@@ -811,7 +893,7 @@ describe('mood와 emotions', () => {
   function moodLife(shifts: Record<string, number>): StudioLife {
     const life = makeLife(1, [performer('a', mindDef())])
     for (const [emotion, amount] of Object.entries(shifts)) {
-      life.addDirective('a', [{ emotion, amount }], emotion, 0)
+      life.addDirective('a', { emotion, amount }, emotion, 0)
     }
     run(life, ['a'], 0, 0, { nudge: false })
     return life
@@ -858,7 +940,7 @@ describe('mood와 emotions', () => {
     ])
     const noise: PhenomenonEvent = {
       id: 1, kind: 'noise', intensity: 2, sourceId: 'b', targetId: null,
-      x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 1,
+      x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 1, fromBurst: false,
     }
     life.perceive([noise], [{ id: 'a', x: 0, y: 0, z: 0, inDarkness: false }], 0)
     const source = life.emotions('a').find((view) => view.id === 'irritation')?.reasons[0]?.source

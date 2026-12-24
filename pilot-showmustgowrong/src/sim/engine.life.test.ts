@@ -1,13 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
+  CORNER_STEPS,
   LIFE_TICK_BODY_SECONDS,
   LOG_NUDGE_BODY_SECONDS,
   STEP_SECONDS,
-  TOLERANCE_COUNT,
+  GOAD_AMOUNT,
+  SMALL_BURST_KEEP,
+  SOOTHE_AMOUNT,
 } from '@/content/balance'
 import { COMMON_EMOTION_DEFS } from '@/content/emotions'
 import { TALK_SHOW } from '@/content/talkShow'
 import type {
+  ActionDef,
   BurstAction,
   BurstDef,
   DirectiveDef,
@@ -16,8 +20,11 @@ import type {
   PerformerDef,
   ReactionDef,
   SensitivityDef,
+  ShowDef,
+  StaffDef,
 } from '@/content/types'
 import { fixtureColor } from '@/test-support/fixtureColor'
+import { actionOnly } from '@/test-support/fixtureEffect'
 import { describeRootEvent, withSubject } from './describe'
 import {
   Broadcast,
@@ -26,10 +33,10 @@ import {
   type BroadcastSetup,
   type LogLine,
 } from './engine'
-import { StudioLife } from './life'
 import { isStir, type PhenomenonEvent } from './phenomena'
 
 const STEPS_PER_SECOND = Math.round(1 / STEP_SECONDS)
+const LIFE_TICK_STEPS = Math.round(LIFE_TICK_BODY_SECONDS * STEPS_PER_SECOND)
 const seconds = (value: number) => Math.round(value * STEPS_PER_SECOND)
 
 // ── fixture: 작은 mind(공용 감정 4개, 정적 → 지루함, 버릇 2개, 응답 버릇 1개) ──
@@ -117,7 +124,7 @@ const CALM: DirectiveDef = {
   id: 'calm',
   label: '진정',
   expect: '진정한다',
-  action: { pose: 'idle', emits: [] },
+  effect: actionOnly({ pose: 'idle', emits: [] }),
 }
 
 function performer(
@@ -154,7 +161,10 @@ const SNAP: DirectiveDef = {
   id: 'snap',
   label: '다그쳐',
   expect: '화를 낸다',
-  action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: 'nearestPerformer' }] },
+  effect: actionOnly({
+    pose: 'angry',
+    emits: [{ kind: 'anger', intensity: 1, target: 'nearestPerformer' }],
+  }),
 }
 
 /** mind 없이 지시로만 분노를 내는 렉스 */
@@ -165,8 +175,19 @@ const MO = performer('mo', '모', { tags: ['guest'], mind: mind() })
 /** mind 없는 출연자 */
 const PRIYA = performer('priya', '프리야', { tags: ['guest'], reactions: [STARTLED_BY_SWEARING] })
 
+/** 생활만 보려고 코너가 아무 현상도 내지 않게 한 토크쇼 */
+function quietCorners(show: ShowDef): ShowDef {
+  const [first, second, third] = show.corners.map((corner) => ({
+    ...corner,
+    start: { by: 'audience' as const, emits: [] },
+  }))
+  return { ...show, corners: [first, second, third] }
+}
+
+const QUIET_SHOW = quietCorners(TALK_SHOW)
+
 const setup = (overrides: Partial<BroadcastSetup> = {}): BroadcastSetup => ({
-  show: TALK_SHOW,
+  show: QUIET_SHOW,
   performers: [REX, MO, PRIYA],
   bench: [],
   staff: [],
@@ -455,16 +476,15 @@ describe('생활 연결: 단계와 터짐', () => {
 describe('로그 묶기', () => {
   it('같은 문장이라도 줄 종류가 다르면 묶지 않는다', async () => {
     // 코너 반응의 행동 줄(incident)과 버릇 줄(habit)이 같은 문장으로 연달아 나온다
-    const pickNoseOnCue: ReactionDef = {
-      trigger: { kind: 'corner', tag: 'host' },
-      action: { pose: 'idle', emits: [], line: '렉스가 코를 판다' },
-    }
+    const pickNoseOnCue: ActionDef = { pose: 'idle', emits: [], line: '렉스가 코를 판다' }
+    const [opening, ...rest] = QUIET_SHOW.corners
+    const start = { by: 'performer', tag: 'host', action: pickNoseOnCue } as const
+    const show: ShowDef = { ...QUIET_SHOW, corners: [{ ...opening, start }, ...rest] }
     const rex = performer('rex', '렉스', {
       tags: ['host'],
-      reactions: [pickNoseOnCue],
       mind: mind({ sensitivities: [], habits: [NOSE_PICK] }),
     })
-    const broadcast = await open(setup({ performers: [rex] }))
+    const broadcast = await open(setup({ show, performers: [rex] }))
     const recorder = new LineRecorder()
     run(broadcast, seconds(5) - 2, recorder)
 
@@ -497,7 +517,7 @@ describe('로그 묶기', () => {
 
   it('같은 문장이 연달아 나오면 한 줄로 묶이고 repeat가 오른다', async () => {
     const broadcast = await open(
-      setup({ performers: [performer('rex', '렉스'), performer('mo', '모')] }),
+      setup({ performers: [performer('rex', '렉스', { tags: ['host'] }), performer('mo', '모')] }),
     )
     // 관객석을 송출하면 3초마다 관객이 같은 소음을 낸다(사이에 다른 줄이 없다)
     const inputs = new Map([[0, [{ type: 'switch', cameraId: 'audienceCam' } as BroadcastInput]]])
@@ -661,100 +681,317 @@ describe('이탈과 mind 없는 출연자', () => {
 })
 
 describe('지시의 감정 변화', () => {
-  const VENT: DirectiveDef = {
-    id: 'vent',
-    label: '참아',
-    expect: '짜증이 쌓인다',
-    action: { pose: 'idle', emits: [] },
-    moodShifts: [{ emotion: 'irritation', amount: 40 }],
+  const IDLE_ACTION: ActionDef = { pose: 'idle', emits: [] }
+  const GOAD: DirectiveDef = {
+    id: 'goad',
+    label: '약 올려',
+    expect: 'MC의 짜증이 쌓인다',
+    effect: { kind: 'goad', target: { tag: 'host' }, emotion: 'irritation', action: IDLE_ACTION },
   }
-  const ventLine = (name: string) => new RegExp(`^PD의 '참아'에 ${name}[이가] `)
+  const SOOTHE: DirectiveDef = {
+    id: 'soothe',
+    label: '참아',
+    expect: '짜증이 내려간다',
+    effect: { kind: 'soothe', emotion: 'irritation', action: IDLE_ACTION },
+  }
+  const goadBy = (actorId: string): BroadcastInput => ({ type: 'direct', actorId, directiveId: 'goad' })
+  const soothe = (actorId: string): BroadcastInput => ({ type: 'direct', actorId, directiveId: 'soothe' })
   const irritationOf = (broadcast: Broadcast, actorId: string) =>
     broadcast
       .view()
       .actors.find((actor) => actor.id === actorId)
       ?.emotions?.find((emotion) => emotion.id === 'irritation')
-  const withVent = (id: string, name: string, bursts: BurstDef) =>
+  /** 지시로만 감정이 움직이는 출연자 */
+  const moody = (id: string, name: string, tag: string, overrides: Partial<PerformerDef> = {}) =>
     performer(id, name, {
-      tags: [id === 'rex' ? 'host' : 'guest'],
-      directives: [VENT],
-      mind: mind({ sensitivities: [], bursts: burstsOf(bursts) }),
+      tags: [tag],
+      directives: [GOAD, SOOTHE],
+      mind: mind({ sensitivities: [], bursts: burstsOf({ small: QUIET_BURST, big: QUIET_BURST }) }),
+      ...overrides,
     })
 
-  it('지시 뒤 그 출연자 감정에 지시 이유가 생기고 topReasons의 출처가 지시다', async () => {
-    const broadcast = await open(setup({ performers: [withVent('rex', '렉스', { small: QUIET_BURST, big: QUIET_BURST }), MO] }))
+  it('부추기면 상대의 감정에 지시 이유가 15 쌓이고, 지시받은 출연자의 감정은 그대로다', async () => {
+    const broadcast = await open(setup({ performers: [moody('rex', '렉스', 'host'), moody('mo', '모', 'guest')] }))
     run(broadcast, 5)
-    broadcast.step([{ type: 'direct', actorId: 'rex', directiveId: 'vent' }])
-
-    const rex = irritationOf(broadcast, 'rex')
-    expect(rex?.reasons[0]).toMatchObject({
-      emotion: 'irritation',
-      source: { type: 'directive', label: '참아' },
-    })
-    expect(rex?.reasons[0].amount).toBeGreaterThan(0)
-    // 지시받지 않은 출연자에게는 이유가 없다(L8)
+    broadcast.step([goadBy('mo')])
+    expect(irritationOf(broadcast, 'rex')?.reasons).toEqual([
+      { emotion: 'irritation', source: { type: 'directive', label: '약 올려' }, amount: GOAD_AMOUNT },
+    ])
     expect(irritationOf(broadcast, 'mo')?.reasons).toEqual([])
   })
 
-  it('이탈 지시는 실행되지 않아 addDirective를 부르지 않고, 이탈 전 두 번만 부른다', async () => {
-    const low = { ...withVent('rex', '렉스', { small: QUIET_BURST, big: QUIET_BURST }), tolerance: 'low' as const }
-    const broadcast = await open(setup({ performers: [low, MO] }))
-    const spy = vi.spyOn(StudioLife.prototype, 'addDirective')
-    try {
-      const direct: BroadcastInput = { type: 'direct', actorId: 'rex', directiveId: 'vent' }
-      broadcast.step([direct])
-      broadcast.step([direct])
-      expect(spy).toHaveBeenCalledTimes(2)
-      // 세 번째 지시는 이탈이다
-      broadcast.step([direct])
-      expect(broadcast.view().actors.find((actor) => actor.id === 'rex')?.walkedOut).toBe(true)
-      expect(spy).toHaveBeenCalledTimes(2)
-    } finally {
-      spy.mockRestore()
-    }
+  it('같은 부추기기를 반복해도 쌓이는 양이 줄지 않는다', async () => {
+    const broadcast = await open(setup({ performers: [moody('rex', '렉스', 'host'), moody('mo', '모', 'guest')] }))
+    for (let count = 0; count < 3; count++) broadcast.step([goadBy('mo')])
+    expect(irritationOf(broadcast, 'rex')?.value).toBeCloseTo(3 * GOAD_AMOUNT)
   })
 
-  it('지시 이유가 가장 큰 터짐 줄은 "PD의 \'<지시>\'에 <이름>이 …" 꼴이고 깊이 1이다', async () => {
-    // 지시 한 번이 짜증을 문턱 위로 한참 유지하는 큰 지시다(터짐이 나올 시간을 번다)
-    const strongVent: DirectiveDef = { ...VENT, moodShifts: [{ emotion: 'irritation', amount: 1000 }] }
-    const rex = {
-      ...withVent('rex', '렉스', { small: QUIET_BURST, big: QUIET_BURST }),
-      directives: [strongVent],
-    }
+  it('부추길 상대가 무대에 없거나 이탈했으면 행동만 한다', async () => {
+    const rex = moody('rex', '렉스', 'host', { tolerance: 'low' })
+    const broadcast = await open(setup({ performers: [rex, moody('mo', '모', 'guest')] }))
+    // 자기 말고는 MC가 없다. 세 번째 지시에 이탈한다.
+    broadcast.step([goadBy('rex'), goadBy('rex')])
+    expect(irritationOf(broadcast, 'rex')?.value).toBe(0)
+    broadcast.step([goadBy('rex')])
+    expect(() => broadcast.step([goadBy('mo')])).not.toThrow()
+    expect(irritationOf(broadcast, 'mo')?.value).toBe(0)
+  })
+
+  it('달래면 자기 감정이 40 내려간다', async () => {
+    const broadcast = await open(setup({ performers: [moody('rex', '렉스', 'host'), moody('mo', '모', 'guest')] }))
+    for (let count = 0; count < 4; count++) broadcast.step([goadBy('mo')])
+    broadcast.step([soothe('rex')])
+    expect(irritationOf(broadcast, 'rex')?.value).toBeCloseTo(4 * GOAD_AMOUNT - SOOTHE_AMOUNT)
+  })
+
+  it('내성이 0이어도 달래기로는 이탈하지 않고, 같은 묶음의 다음 지시도 맞게 검증한다', async () => {
+    const rex = moody('rex', '렉스', 'host', { tolerance: 'low' })
     const broadcast = await open(setup({ performers: [rex, MO] }))
+    const walkedOut = () => broadcast.view().actors.find((actor) => actor.id === 'rex')?.walkedOut
+    broadcast.step([goadBy('rex'), goadBy('rex'), soothe('rex'), soothe('rex')])
+    expect(walkedOut()).toBe(false)
+    // 세 번째 부추기기가 이탈을 부르므로 그 뒤의 달래기는 받지 않는다
+    expect(() => broadcast.step([soothe('rex'), goadBy('rex'), soothe('rex')])).toThrow('이미 이탈한')
+    expect(walkedOut()).toBe(false)
+    broadcast.step([soothe('rex'), goadBy('rex')])
+    expect(walkedOut()).toBe(true)
+  })
+
+  it('이탈을 부른 지시는 상대를 부추기지 않는다', async () => {
+    const mo = moody('mo', '모', 'guest', { tolerance: 'low' })
+    const broadcast = await open(setup({ performers: [moody('rex', '렉스', 'host'), mo] }))
+    broadcast.step([goadBy('mo'), goadBy('mo'), goadBy('mo')])
+    expect(broadcast.view().actors.find((actor) => actor.id === 'mo')?.walkedOut).toBe(true)
+    expect(irritationOf(broadcast, 'rex')?.value).toBeCloseTo(2 * GOAD_AMOUNT)
+  })
+
+  it('부추겨서 난 터짐 줄은 "PD의 \'<지시>\'에 <이름>이 …" 꼴이고 깊이 1이다', async () => {
+    const broadcast = await open(setup({ performers: [moody('rex', '렉스', 'host'), moody('mo', '모', 'guest')] }))
     const recorder = new LineRecorder()
-    const direct: BroadcastInput = { type: 'direct', actorId: 'rex', directiveId: 'vent' }
-    // 터짐이 언제 나오는지는 시드가 정하고 이유는 시간이 지나면 옅어진다(실제 약 18초, EVENT_REASON_SHOW_SECONDS). 그래서 터짐 줄이
-    // 나올 때까지 기다린 뒤 줄만 본다. 터짐이 없으면 다시 지시하되, 지시는 내성(max) 한계인
-    // TOLERANCE_COUNT.max회를 넘기면 이탈하므로 그 횟수가 라운드 상한이다. 한 라운드(실제 10초)는 이유가 옅어지는 데 걸리는 약 18초보다 짧아, 이유가 남아 있는 동안 다시 지시한다
-    const roundSteps = seconds(10)
-    const maxRounds = TOLERANCE_COUNT.max
-    const isBurstLine = (line: LogLine) =>
-      line.emotion === 'irritation' && ventLine('렉스').test(line.text)
-    let burstLine: LogLine | undefined
-    for (let round = 0; round < maxRounds && burstLine === undefined; round++) {
-      run(broadcast, roundSteps, recorder, new Map([[broadcast.currentStep, [direct]]]))
-      burstLine = recorder.lines.find(isBurstLine)
+    // 한 번에 100까지 쌓으면 감정이 유지되는 동안(실제 15초) 저절로 터진다
+    const goads = new Map([[0, Array.from({ length: 7 }, () => goadBy('mo'))]])
+    run(broadcast, seconds(15), recorder, goads)
+    const burstLine = recorder.lines.find((line) => /^PD의 '약 올려'에 렉스[이가] /.test(line.text))
+    expect(burstLine).toMatchObject({ kind: 'incident', eventId: null, depth: 1, emotion: 'irritation' })
+  })
+
+  const RELEASE: DirectiveDef = {
+    id: 'release',
+    label: '터뜨려',
+    expect: '짜증이 터진다',
+    effect: { kind: 'release', emotion: 'irritation' },
+  }
+  const release: BroadcastInput = { type: 'direct', actorId: 'rex', directiveId: 'release' }
+  const releaseSetup = (rex: Partial<PerformerDef> = {}): BroadcastSetup => {
+    const bursts = burstsOf({ small: SMALL_BURST, big: BIG_BURST })
+    const moodyRex = moody('rex', '렉스', 'host', {
+      directives: [RELEASE],
+      mind: mind({ sensitivities: [], bursts, habits: [NOSE_PICK] }),
+      ...rex,
+    })
+    return setup({ performers: [moodyRex, moody('mo', '모', 'guest')] })
+  }
+  /** 렉스의 짜증을 goads번 부추긴 뒤 단계가 정해진 방송 */
+  async function goaded(goads: number, rex: Partial<PerformerDef> = {}): Promise<Broadcast> {
+    const broadcast = await open(releaseSetup(rex))
+    broadcast.step(Array.from({ length: goads }, () => goadBy('mo')))
+    run(broadcast, LIFE_TICK_STEPS)
+    return broadcast
+  }
+  const linesAfterRelease = (broadcast: Broadcast) => {
+    const { currentStep } = broadcast
+    broadcast.step([release])
+    return broadcast.logLines().filter((line) => line.step >= currentStep)
+  }
+
+  it.each([
+    [0, 'PD의 신호에 렉스가 머뭇거리다 만다', 0],
+    [4, 'PD의 신호에 렉스가 모에게 투덜댄다', 60 * SMALL_BURST_KEEP],
+    [6, 'PD의 신호에 렉스가 욕을 퍼붓는다', 0],
+  ])('짜증을 %d번 부추긴 뒤 터뜨리면 "%s" 줄이 남는다', async (goads, text, left) => {
+    const broadcast = await goaded(goads)
+    expect(linesAfterRelease(broadcast)).toMatchObject([{ text, kind: 'incident', actorId: 'rex' }])
+    expect(irritationOf(broadcast, 'rex')?.value).toBeCloseTo(left)
+  })
+
+  it('지시로 난 터짐의 문장이 가장 긴 연쇄에도 보인다', async () => {
+    const broadcast = await goaded(6)
+    broadcast.step([release])
+    expect(broadcast.longestChain().map(({ text }) => text)).toContain('PD의 신호에 렉스가 욕을 퍼붓는다')
+  })
+
+  it('날아가거나 넘어진 출연자에게 보내도 방송이 이어진다', async () => {
+    const jump: ActionDef = { pose: 'fallen', move: { type: 'leap', toward: 'none', speed: 8 }, emits: [] }
+    const hop: BurstAction = { line: '날뛴다', action: jump }
+    // 작은 터짐은 감정을 조금만 줄이므로 떠 있는 동안에도 계속 터진다
+    const broadcast = await goaded(5, {
+      mind: mind({ sensitivities: [], bursts: burstsOf({ small: hop, big: hop }), habits: [NOSE_PICK] }),
+    })
+    const poses = new Set<string>()
+    for (let count = 0; count < 4; count++) {
+      broadcast.step([release])
+      run(broadcast, 20)
+      const rex = broadcast.view().actors.find((actor) => actor.id === 'rex')
+      if (rex === undefined) throw new Error('렉스가 없습니다.')
+      poses.add(rex.pose)
+      for (const value of [rex.x, rex.y, rex.z]) expect(Number.isFinite(value)).toBe(true)
     }
-    if (burstLine === undefined) throw new Error('터짐 줄이 생기지 않았습니다.')
-    expect(burstLine).toMatchObject({ kind: 'incident', eventId: null, depth: 1 })
+    expect(broadcast.burstRecords()).toHaveLength(4)
+    expect([...poses].some((pose) => pose === 'flying' || pose === 'fallen')).toBe(true)
+  })
+
+  it('터짐이 낸 사건만 fromBurst이고, 싱겁게 끝난 소음과 부추긴 행동의 사건은 아니다', async () => {
+    const fizzled = await goaded(0)
+    fizzled.step([release])
+    const noises = fizzled.events().filter((event) => event.kind === 'noise' && event.intensity === 1)
+    expect(noises.map((event) => event.fromBurst)).toEqual([false])
+
+    const burst = await goaded(6)
+    burst.step([release])
+    const angers = burst.events().filter((event) => event.kind === 'anger' && event.intensity === 3)
+    expect(angers.map((event) => event.fromBurst)).toEqual([true])
+  })
+
+  it('사건 없이 몸만 날린 터짐이 부딪혀도 그 충돌은 fromBurst다', async () => {
+    const slam: BurstAction = {
+      line: '몸을 날린다',
+      action: { pose: 'angry', move: { type: 'dash', toward: 'nearestPerformer', speed: 8 }, emits: [] },
+    }
+    const broadcast = await goaded(6, {
+      mind: mind({ sensitivities: [], bursts: burstsOf({ small: slam, big: slam }), habits: [NOSE_PICK] }),
+    })
+    broadcast.step([release])
+    const impact = runUntilEvent(broadcast, seconds(3), (event) => event.kind === 'impact' && event.targetId === 'mo')
+    expect(impact.fromBurst).toBe(true)
+  })
+
+  it('터뜨리기와 엇나감이 섞인 방송을 replay하면 같은 결과다', async () => {
+    const broadcast = await goaded(6, { misfire: 'overdo' })
+    const inputs = new Map<number, BroadcastInput[]>(
+      [100, 400, 700, 1000].map((step) => [step, [release]]),
+    )
+    run(broadcast, 1500, undefined, inputs)
+    const replayed = await replay(
+      releaseSetup({ misfire: 'overdo' }),
+      broadcast.inputLog(),
+      broadcast.currentStep,
+    )
+    expect(replayed).toEqual(broadcast.view())
   })
 
   it('감정 변화 지시와 엇나감이 섞인 방송을 replay하면 같은 결과다', async () => {
-    const rex = {
-      ...withVent('rex', '렉스', { small: SMALL_BURST, big: BIG_BURST }),
-      misfire: 'overdo' as const,
-    }
-    const broadcastSetup = setup({ performers: [rex, MO] })
+    const bursts = burstsOf({ small: SMALL_BURST, big: BIG_BURST })
+    const rex = moody('rex', '렉스', 'host', { mind: mind({ sensitivities: [], bursts }) })
+    const mo = moody('mo', '모', 'guest', { misfire: 'overdo' })
+    const broadcastSetup = setup({ performers: [rex, mo] })
     const broadcast = await open(broadcastSetup)
-    const direct: BroadcastInput = { type: 'direct', actorId: 'rex', directiveId: 'vent' }
     const inputs = new Map<number, BroadcastInput[]>(
-      [100, 400, 700, 1000, 1300, 1600, 1900].map((step) => [step, [direct]]),
+      [100, 400, 700, 1000, 1300, 1600, 1900].map((step) => [step, [goadBy('mo'), soothe('rex')]]),
     )
     const steps = 3000
     run(broadcast, steps, undefined, inputs)
     const replayed = await replay(broadcastSetup, broadcast.inputLog(), steps)
     expect(replayed).toEqual(broadcast.view())
+  })
+})
+
+describe('클로즈업이 쌓는 감정', () => {
+  const FOLLOWED: SensitivityDef = {
+    emotion: 'irritation',
+    on: 'situation',
+    situation: { kind: 'closeUp' },
+    perShowMinute: 12,
+    label: { noun: '카메라', clause: '카메라가 계속 따라붙은' },
+  }
+  const followed = (id: string, name: string, tag: string) =>
+    performer(id, name, {
+      tags: [tag],
+      mind: mind({ sensitivities: [FOLLOWED], habits: [NOSE_PICK], bursts: burstsOf({ small: QUIET_BURST, big: QUIET_BURST }) }),
+    })
+  const PERFORMERS = [followed('rex', '렉스', 'host'), followed('mo', '모', 'guest')]
+  const switchTo = (cameraId: string): BroadcastInput => ({ type: 'switch', cameraId })
+  const track = (actorId: string): BroadcastInput => ({ type: 'track', cameraId: 'close', actorId })
+  const irritation = (broadcast: Broadcast, actorId: string): number => {
+    const found = broadcast
+      .view()
+      .actors.find((actor) => actor.id === actorId)
+      ?.emotions?.find((emotion) => emotion.id === 'irritation')
+    if (found === undefined) throw new Error(`짜증이 없습니다: ${actorId}`)
+    return found.value
+  }
+
+  it('클로즈업으로 따라가며 송출한 출연자만 쌓인다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('close')])
+    run(broadcast, seconds(10))
+    // 극 중 분당 12 = 실제 초당 2(작은 터짐이 나기 전인 1단계 아래에서 잰다)
+    expect(irritation(broadcast, 'mo')).toBeGreaterThan(18)
+    expect(irritation(broadcast, 'mo')).toBeLessThan(21)
+    expect(irritation(broadcast, 'rex')).toBe(0)
+  })
+
+  it('와이드로 비추거나 송출하지 않는 클로즈업이 따라가면 쌓이지 않는다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('wide')])
+    run(broadcast, seconds(10))
+    expect(broadcast.view().actors.find((actor) => actor.id === 'mo')?.onAir).toBe(true)
+    expect(irritation(broadcast, 'mo')).toBe(0)
+  })
+
+  it('다른 출연자로 옮기면 풀리고 새 대상에게 쌓인다', async () => {
+    const broadcast = await open(setup({ performers: PERFORMERS }))
+    broadcast.step([track('mo'), switchTo('close')])
+    run(broadcast, seconds(10))
+    const before = irritation(broadcast, 'mo')
+    broadcast.step([track('rex')])
+    run(broadcast, seconds(5))
+    expect(irritation(broadcast, 'mo')).toBeLessThan(before)
+    expect(irritation(broadcast, 'rex')).toBeGreaterThan(8)
+  })
+
+  it('카메라 감독이 놀라 있는 동안에는 화면에 잡혀도 쌓이지 않는다', async () => {
+    // 어느 쪽을 봐도 모두 잡히는 화각이라, 쌓이지 않는 이유는 조준 상태뿐이다
+    const allSeeing: ShowDef = {
+      ...QUIET_SHOW,
+      cameras: QUIET_SHOW.cameras.map((camera) =>
+        camera.id === 'close' ? { ...camera, fovDegrees: 359 } : camera,
+      ),
+    }
+    const cammy: StaffDef = {
+      id: 'cammy',
+      name: '캐미',
+      shortName: '캐미',
+      role: '카메라 감독',
+      tendency: '웃음에 놀란다',
+      cameraId: 'close',
+      reactions: [
+        {
+          trigger: { kind: 'laughter', min: 1, scope: 'perceived' },
+          action: { pose: 'panic', emits: [] },
+        },
+      ],
+      directives: [],
+      recovery: { holdSeconds: 60, returnSeconds: 1 },
+    }
+    const laugh: DirectiveDef = {
+      id: 'laugh',
+      label: '웃어',
+      expect: '웃는다',
+      effect: actionOnly({ pose: 'laugh', emits: [{ kind: 'laughter', intensity: 1, target: 'none' }] }),
+    }
+    const performers = [
+      performer('rex', '렉스', { tags: ['host'], directives: [laugh] }),
+      followed('mo', '모', 'guest'),
+    ]
+    const broadcast = await open(setup({ show: allSeeing, performers, staff: [cammy] }))
+    broadcast.step([track('mo'), switchTo('close'), { type: 'direct', actorId: 'rex', directiveId: 'laugh' }])
+    run(broadcast, seconds(1))
+    expect(broadcast.view().cameraAimModes.close).toBe('startled')
+    const before = irritation(broadcast, 'mo')
+    run(broadcast, seconds(5))
+    expect(broadcast.view().cameraAimModes.close).toBe('startled')
+    expect(broadcast.view().actors.find((actor) => actor.id === 'mo')?.onAir).toBe(true)
+    expect(irritation(broadcast, 'mo')).toBeLessThanOrEqual(before)
   })
 })
 
@@ -808,7 +1045,7 @@ describe('결정론', () => {
     const rex = performer('rex', '렉스', { tags: ['host'], reactions: [flinch] })
     const quietMind = mind({ bursts: burstsOf({ small: QUIET_BURST, big: QUIET_BURST }) })
     const nearAudience = {
-      ...TALK_SHOW,
+      ...QUIET_SHOW,
       homeSpots: [
         { x: 3.5, z: 4 },
         { x: 6, z: 4 },
@@ -968,5 +1205,53 @@ describe('정산 뿌리 줄', () => {
     expect(summary.maxChainDepth).toBeGreaterThanOrEqual(2)
     expect(summary.rootLine).toEqual({ step: snicker.step, text: describeRootEvent(snicker, { rex: '렉스' }) })
     expect(summary.rootLine?.text).toBe('렉스의 낄낄거림')
+  })
+})
+
+describe('코너 감정 배율', () => {
+  /** 짜증 배율이 걸린 첫 코너와 배율이 없는 나머지 코너 */
+  const [first, second, third] = QUIET_SHOW.corners
+  const show: ShowDef = {
+    ...QUIET_SHOW,
+    corners: [
+      { ...first, emotionGain: { emotion: 'irritation', factor: 1.5 } },
+      { ...second, emotionGain: null },
+      { ...third, emotionGain: null },
+    ],
+  }
+  const SHOUT: DirectiveDef = {
+    id: 'shout',
+    label: '소리쳐',
+    expect: '소리를 낸다',
+    effect: actionOnly({ pose: 'idle', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] }),
+  }
+  const HATES_NOISE: SensitivityDef = {
+    emotion: 'irritation',
+    on: 'event',
+    kind: 'noise',
+    scope: 'perceived',
+    amount: 10,
+  }
+  const listener = performer('mo', '모', { mind: mind({ sensitivities: [HATES_NOISE] }) })
+
+  /** steps가 지난 뒤 소리를 한 번 냈을 때 모의 짜증이 오른 양 */
+  async function riseAfter(steps: number): Promise<number> {
+    const broadcast = await open(
+      setup({ show, performers: [performer('rex', '렉스', { tags: ['host'], directives: [SHOUT] }), listener] }),
+    )
+    const irritation = () =>
+      broadcast.view().actors.find(({ id }) => id === 'mo')?.emotions.find(({ id }) => id === 'irritation')?.value ?? 0
+    run(broadcast, steps)
+    const before = irritation()
+    broadcast.step([{ type: 'direct', actorId: 'rex', directiveId: 'shout' }])
+    run(broadcast, 2)
+    return irritation() - before
+  }
+
+  it('코너가 끝나면 배율도 끝난다', async () => {
+    const inFirst = await riseAfter(seconds(1))
+    const inSecond = await riseAfter(CORNER_STEPS + seconds(1))
+    expect(inSecond).toBeGreaterThan(0)
+    expect(inFirst).toBeCloseTo(inSecond * 1.5)
   })
 })

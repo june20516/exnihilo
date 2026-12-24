@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PEOPLE } from '@/content/people'
 import type { LogLine } from '@/sim/engine'
 import { logTier } from './logFormat'
 import { logSegments as segmentsOf, sortPeopleLongestFirst, type LogPerson } from './logSegments'
@@ -12,6 +13,7 @@ function line(overrides: Partial<LogLine>): LogLine {
     emotion: null,
     stage: null,
     repeat: 1,
+    mine: false,
     depth: 1,
     eventId: null,
     lastEventId: null,
@@ -97,5 +99,19 @@ describe('logSegments', () => {
     expect(logSegments(line({ text: '정적이 흐른다' }), [])).toEqual([
       { text: '정적이 흐른다', color: null, dim: false },
     ])
+  })
+})
+
+describe('콘텐츠 문구', () => {
+  it('버릇과 터짐 문장에는 출연자 이름으로 칠해지는 낱말이 없다', () => {
+    const everyone = sortPeopleLongestFirst(PEOPLE.map(({ shortName, color }) => ({ name: shortName, color })))
+    const texts = PEOPLE.flatMap(({ mind }) => [
+      ...(mind?.habits ?? []).flatMap(({ line: text, targetLine, recall, noun }) => [text, targetLine, recall, noun]),
+      ...Object.values(mind?.bursts ?? {}).flatMap(({ small, big }) =>
+        [small, big].flatMap(({ line: text, targetLine, intenseLine }) => [text, targetLine, intenseLine]),
+      ),
+    ]).filter((text) => text !== undefined)
+    const painted = texts.filter((text) => logSegments(line({ text }), everyone).some(({ color }) => color !== null))
+    expect(painted).toEqual([])
   })
 })

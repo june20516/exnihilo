@@ -70,7 +70,7 @@ function eventReason(sourceId: string, label: string | undefined, kind: Phenomen
       type: 'event',
       event: {
         id: 1, kind, intensity: 0, sourceId, targetId: 'rex',
-        x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 0, label,
+        x: 0, y: 0, z: 0, step: 0, causeId: null, depth: 0, fromBurst: false, label,
       },
     },
   }

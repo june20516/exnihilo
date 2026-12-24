@@ -14,6 +14,7 @@ function line(overrides: Partial<LogLine>): LogLine {
     emotion: null,
     stage: null,
     repeat: 1,
+    mine: false,
     depth: 1,
     eventId: null,
     lastEventId: null,
@@ -158,6 +159,14 @@ describe('EventLog 묶음과 들여쓰기', () => {
     const html = render([line({ index: 0, depth: 0 })])
     expect(rowOf(html, 0)).toContain('padding-left:0px')
     expect(html).not.toContain('padding-left:-')
+  })
+
+  it('내가 일으킨 연쇄의 줄만 금색으로 표시한다', () => {
+    const html = render([line({ index: 0, mine: true }), line({ index: 1 })])
+    expect(rowOf(html, 0)).toContain('data-log-mine="true"')
+    expect(rowOf(html, 0)).toContain('border-r-amber-300')
+    expect(rowOf(html, 1)).toContain('data-log-mine="false"')
+    expect(rowOf(html, 1)).not.toContain('border-r-amber-300')
   })
 
   it('묶인 줄은 첫 사건부터 마지막 사건 사이의 id로 강조된다', () => {

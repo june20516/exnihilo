@@ -1,5 +1,4 @@
-import { tuned } from '@/content/tuning'
-import { COMMON_EMOTIONS, type MoodShift } from '@/content/types'
+import { COMMON_EMOTIONS } from '@/content/types'
 import type { ActorView } from '@/sim/engineTypes'
 import type { EmotionView, MoodView } from '@/sim/life'
 import { reasonNoun } from '@/sim/narration'
@@ -37,22 +36,6 @@ function clamp(value: number, min: number, max: number): number {
 export function actorProximity(actor: ActorView): number | null {
   if (actor.walkedOut || actor.emotions.length === 0) return null
   return Math.max(...actor.emotions.map((emotion) => emotionProximity(emotion.value, emotion.rise)))
-}
-
-export type ShiftSize = '조금' | '꽤' | '크게'
-
-/** 감정 변화량의 크기 말. 부호는 보지 않는다 */
-export function shiftSize(amount: number, some: number = tuned('SHIFT_SIZE_SOME'), big: number = tuned('SHIFT_SIZE_BIG')): ShiftSize {
-  const size = Math.abs(amount)
-  if (size >= big) return '크게'
-  if (size >= some) return '꽤'
-  return '조금'
-}
-
-/** '짜증 ▼ 크게' 형태의 문구. rising은 감정이 오르는 변화인지 */
-export function formatMoodShift(shift: MoodShift, emotionName: string): { text: string; rising: boolean } {
-  const rising = shift.amount > 0
-  return { text: `${emotionName} ${rising ? '▲' : '▼'} ${shiftSize(shift.amount)}`, rising }
 }
 
 /** 감정을 키우는 이유 상위 몇 개. relief와 음수 이유, 반올림하면 0인 이유("+0"으로 보인다)는 건너뛴다 */

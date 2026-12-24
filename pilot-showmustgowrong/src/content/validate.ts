@@ -1,22 +1,27 @@
 import { validateTunables, type TunableDef } from '@/kit/tuning/tuning'
 import type { FloorPoint } from '@/sim/vec'
+import { fillScriptText, SCRIPT_TOKEN, sharedTexts } from '@/script/scriptText'
 import { STEP_SECONDS, STUDIO_DEPTH, STUDIO_WIDTH } from './balance'
 import { TEMPLATE_TOKEN } from './templateTokens'
 import { TUNABLES } from './tuning'
 import {
   BACKDROP_KINDS,
   COMMON_EMOTIONS,
+  PERSONAL_TAGS,
+  SEATS,
   type ActionDef,
+  type DirectiveDef,
   type EmotionDef,
   type EmotionThresholds,
   type EquipmentDef,
   type HabitDef,
   type MindDef,
-  type MoodShift,
   type PerformerDef,
+  type PersonLines,
   type ReactionDef,
   type ShowDef,
   type StaffDef,
+  type StandingOrderDef,
   type TargetSelector,
 } from './types'
 
@@ -275,25 +280,98 @@ function checkMind(mind: MindDef, knownTags: ReadonlySet<string>, owner: string)
   ]
 }
 
-/** 지시의 감정 변화. 지시받는 출연자의 감정만 가리킨다(mind가 없으면 공용 4개). */
-function checkMoodShifts(
-  moodShifts: MoodShift[],
-  directiveId: string,
-  emotionIds: ReadonlySet<string>,
-  owner: string,
+/** 출연자가 가진 감정 id(mind가 없으면 공용 4개) */
+function emotionIdsOf(performer: PerformerDef): ReadonlySet<string> {
+  return new Set(performer.mind?.emotions.map((emotion) => emotion.id) ?? COMMON_EMOTIONS)
+}
+
+/** 지시의 효과가 가리키는 감정. 부추기기는 태그가 맞는 상대 모두가, 나머지는 지시받는 출연자가 가져야 한다. */
+function checkDirectiveEffect(
+  directive: DirectiveDef,
+  owner: PerformerDef,
+  performers: readonly PerformerDef[],
 ): string[] {
-  const errors: string[] = []
-  for (const shift of moodShifts) {
-    if (shift.amount === 0) errors.push(`감정 변화 오류: amount 0 (${directiveId}, ${owner})`)
-    if (!emotionIds.has(shift.emotion)) errors.push(`없는 감정 오류: moodShifts ${shift.emotion} (${owner})`)
-  }
-  return errors
+  const { effect } = directive
+  const holders =
+    effect.kind === 'goad'
+      ? performers.filter((performer) => performer.tags.includes(effect.target.tag))
+      : [owner]
+  return holders
+    .filter((holder) => !emotionIdsOf(holder).has(effect.emotion))
+    .map((holder) => `없는 감정 오류: 지시 ${directive.id} ${effect.emotion} (${holder.id})`)
 }
 
 /**
  * 오류 메시지 목록을 돌려준다. 빈 배열이면 통과. performers는 무대와 대기 출연자를 합친 전체다.
  * tunables는 조정 항목 정의다(spec Plan B1 1.4: 모든 기본값이 자기 범위 안). 테스트가 잘못된 정의를 넣을 수 있게 인자로 받는다.
  */
+/** 조건부 지시가 그 쇼에 있는 카메라를 쓰고, 따라가는 카드는 추적 카메라를 쓰는지 본다 */
+export function validateStandingOrder(order: StandingOrderDef, show: ShowDef): string[] {
+  const camera = show.cameras.find(({ id }) => id === order.cameraId)
+  if (camera === undefined) return [`조건부 지시 오류: 없는 카메라 ${order.cameraId} (${order.id})`]
+  if (order.follow && camera.tracking !== true) {
+    return [`조건부 지시 오류: ${order.cameraId}는 추적 카메라가 아님 (${order.id})`]
+  }
+  return []
+}
+
+/** 자막 한 줄의 최대 글자 수(공백 포함, 이름을 채운 뒤). 작은 송출 화면에서 두 줄 안에 든다 */
+const SCRIPT_LINE_MAX_LENGTH = 40
+
+/** 한 사람의 대사 묶음과 그 이름. 진행자 멘트는 종류마다 하나 이상 있어야 한다 */
+function linesByGroup({ corners, recover, recoverSelf, resume, stall }: PersonLines): [string, string[]][] {
+  return [
+    ...Object.entries(corners).map(([id, { open, say, about = {} }]): [string, string[]] => [
+      `코너 ${id}`,
+      [open, ...say, ...Object.values(about).flat()],
+    ]),
+    ...Object.entries(recover).map(([kind, lines]): [string, string[]] => [`수습 ${kind}`, lines]),
+    ['자기 사고 수습', recoverSelf],
+    ['복귀', resume],
+    ['버벅임', stall],
+  ]
+}
+
+/** 대본과 출연자 대사의 문구를 본다. 말할 사람이 무대에 없는 줄은 방송에서 건너뛰므로 오류가 아니다 */
+function checkScripts(show: ShowDef, performers: PerformerDef[]): string[] {
+  const errors: string[] = []
+  const longestName = performers.reduce(
+    (longest, { shortName }) => (shortName.length > longest.length ? shortName : longest),
+    '',
+  )
+  const checkText = (text: string, owner: string, knownTags: readonly string[]) => {
+    if (text.trim() === '') errors.push(`대본 오류: 빈 줄 (${owner})`)
+    const withoutKnownTokens = text.replace(SCRIPT_TOKEN, (token, tag: string) => (knownTags.includes(tag) ? '' : token))
+    for (const [token] of withoutKnownTokens.matchAll(/\{[^}]*\}?/g)) {
+      errors.push(`대본 오류: 모르는 토큰 ${token} (${owner})`)
+    }
+    const filled = fillScriptText(text, () => longestName) ?? text
+    if ([...filled].length > SCRIPT_LINE_MAX_LENGTH) {
+      errors.push(`대본 오류: ${SCRIPT_LINE_MAX_LENGTH}자 초과 "${text}" (${owner})`)
+    }
+  }
+
+  for (const { id, scripts } of show.corners) {
+    for (const script of scripts) {
+      if (script.length === 0) errors.push(`대본 오류: 빈 대본 (${id})`)
+      for (const line of script) {
+        if (!('text' in line)) continue
+        for (const text of sharedTexts(line)) checkText(text, id, SEATS)
+      }
+    }
+  }
+  checkText(show.hostGone, '진행자 이탈', [])
+  for (const { id, lines } of performers) {
+    if (lines === undefined) continue
+    for (const [group, texts] of linesByGroup(lines)) {
+      const owner = `${id} ${group}`
+      if (texts.length === 0) errors.push(`대본 오류: 멘트 없음 (${owner})`)
+      for (const text of texts) checkText(text, owner, [])
+    }
+  }
+  return errors
+}
+
 export function validateShow(
   show: ShowDef,
   performers: PerformerDef[],
@@ -326,7 +404,8 @@ export function validateShow(
   }
 
   // 대상·조건 태그는 이 출연자 하나가 아니라 쇼 전체 출연자 태그의 합집합에서 찾는다.
-  const knownTags = new Set(performers.flatMap((p) => p.tags))
+  // 자리와 개인 태그는 이번 방송에 그 사람이 없어도 아는 태그다.
+  const knownTags = new Set<string>([...SEATS, ...PERSONAL_TAGS, ...performers.flatMap((p) => p.tags)])
   const knownCameraIds = new Set(show.cameras.map((c) => c.id))
   const knownBackdrops: ReadonlySet<string> = new Set(BACKDROP_KINDS)
   for (const camera of show.cameras) {
@@ -355,6 +434,25 @@ export function validateShow(
       errors.push(`알 수 없는 태그: ${target.tag} (${owner})`)
     }
   }
+  for (const id of findDuplicates(show.corners.map((corner) => corner.id))) {
+    errors.push(`코너 id 중복 오류: ${id}`)
+  }
+  for (const { id, start } of show.corners) {
+    const emits = start.by === 'audience' ? start.emits : start.action.emits
+    for (const emit of emits) checkTarget(emit.target, `코너 ${id}`)
+    if (start.by === 'performer' && start.action.move) checkTarget(start.action.move.toward, `코너 ${id}`)
+  }
+  errors.push(...checkScripts(show, performers))
+  const knownEmotions = new Set<string>([
+    ...COMMON_EMOTIONS,
+    ...performers.flatMap((performer) => performer.mind?.emotions.map(({ id }) => id) ?? []),
+  ])
+  for (const { id, emotionGain } of show.corners) {
+    if (emotionGain === null) continue
+    const { emotion, factor } = emotionGain
+    if (!knownEmotions.has(emotion)) errors.push(`코너 배율 오류: 없는 감정 ${emotion} (${id})`)
+    if (!(factor > 0)) errors.push(`코너 배율 오류: ${factor} (${id})`)
+  }
   const checkReactions = (reactions: ReactionDef[], owner: string) => {
     for (const reaction of reactions) {
       const { chance } = reaction
@@ -376,13 +474,16 @@ export function validateShow(
     if (performer.role.trim() === '') errors.push(`빈 역할: ${performer.id}`)
     if (performer.tendency.trim() === '') errors.push(`빈 성향: ${performer.id}`)
     checkReactions(performer.reactions, performer.id)
-    const emotionIds = new Set<string>(performer.mind?.emotions.map((e) => e.id) ?? COMMON_EMOTIONS)
     for (const directive of performer.directives) {
       if (directive.expect.trim() === '') {
         errors.push(`빈 예상 결과: ${directive.id} (${performer.id})`)
       }
-      for (const target of actionTargets(directive.action)) checkTarget(target, performer.id)
-      errors.push(...checkMoodShifts(directive.moodShifts ?? [], directive.id, emotionIds, performer.id))
+      const { effect } = directive
+      if (effect.kind !== 'release') {
+        for (const target of actionTargets(effect.action)) checkTarget(target, performer.id)
+      }
+      if (effect.kind === 'goad') checkTarget(effect.target, performer.id)
+      errors.push(...checkDirectiveEffect(directive, performer, performers))
     }
     if (performer.mind) errors.push(...checkMind(performer.mind, knownTags, performer.id))
   }

@@ -8,11 +8,16 @@ import { type FloorPoint, floorDistance, yawBetween } from '@/sim/vec'
 import type { Reason } from '@/sim/emotion'
 import { burstLine, habitLine, stageLine } from '@/sim/narration'
 import type { PhenomenonEvent } from '@/sim/phenomena'
-import { COMMON_EMOTIONS } from './types'
+import { COMMON_EMOTIONS, SEATS } from './types'
 import { COMMON_HABITS } from './commonMind'
+import { stageShow } from './cueSheet'
 import { LINEUP } from './lineup'
-import { TALK_SHOW } from './talkShow'
-import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
+import { PEOPLE } from './people'
+import { castLineup } from './seats'
+import { actionOnly } from '@/test-support/fixtureEffect'
+import { TALK_SHOW, TALK_SHOW_TEMPLATE } from './talkShow'
+import type { ActionDef, PerformerDef, PersonLines, PhenomenonKind, Trigger } from './types'
+import { sharedTexts } from '@/script/scriptText'
 import { validateShow } from './validate'
 
 const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
@@ -26,7 +31,26 @@ const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
   'silence',
 ]
 
+const allTexts = ({ corners, recover, recoverSelf, resume, stall }: PersonLines): string[] => [
+  ...Object.values(corners).flatMap(({ open, say, about = {} }) => [open, ...say, ...Object.values(about).flat()]),
+  ...Object.values(recover).flat(),
+  ...recoverSelf,
+  ...resume,
+  ...stall,
+]
+
 const allPerformers = [...LINEUP.performers, ...LINEUP.bench]
+
+const performerById = (id: string): PerformerDef => {
+  const found = allPerformers.find((performer) => performer.id === id)
+  if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
+  return found
+}
+
+const opened: Broadcast[] = []
+afterEach(() => {
+  for (const broadcast of opened.splice(0)) broadcast.dispose()
+})
 
 /** 반응·지시·장비 파손에 쓰인 현상 종류 전부 */
 function usedPhenomena(): string[] {
@@ -35,14 +59,16 @@ function usedPhenomena(): string[] {
     for (const emit of action.emits) kinds.push(emit.kind)
   }
   const fromTrigger = (trigger: Trigger) => {
-    if (trigger.kind !== 'corner') kinds.push(trigger.kind)
+    kinds.push(trigger.kind)
   }
   for (const performer of allPerformers) {
     for (const reaction of performer.reactions) {
       fromTrigger(reaction.trigger)
       fromAction(reaction.action)
     }
-    for (const directive of performer.directives) fromAction(directive.action)
+    for (const directive of performer.directives) {
+      if (directive.effect.kind !== 'release') fromAction(directive.effect.action)
+    }
   }
   for (const member of LINEUP.staff) {
     for (const reaction of member.reactions) {
@@ -55,6 +81,9 @@ function usedPhenomena(): string[] {
   }
   return kinds
 }
+
+/** 섭외할 수 있는 사람과 그림을 기다리는 새 출연자 */
+const EVERYONE = PEOPLE
 
 describe('토크쇼 콘텐츠', () => {
   it('validateShow를 통과한다', () => {
@@ -76,7 +105,7 @@ describe('토크쇼 콘텐츠', () => {
     expect(validateShow(TALK_SHOW, allPerformers, LINEUP.staff, LINEUP.equipment).filter((e) => e.includes('이모트'))).toEqual([])
   })
 
-  it('지시 expect에 ▲ 또는 ▼가 있으면 오류(감정 변화는 moodShifts 칩으로만 보인다)', () => {
+  it('지시 expect에 ▲ 또는 ▼가 있으면 오류(감정 변화는 칩으로만 보인다)', () => {
     const directives: { id: string; expect: string }[] = [
       ...allPerformers.flatMap((performer) => performer.directives),
       ...LINEUP.staff.flatMap((member) => member.directives),
@@ -88,6 +117,40 @@ describe('토크쇼 콘텐츠', () => {
   it('오카포 진정하세요의 expect는 "자리에서 숨을 고른다"', () => {
     const okafor = allPerformers.find((performer) => performer.id === 'okafor')
     expect(okafor?.directives.find((directive) => directive.id === 'calmDown')?.expect).toBe('자리에서 숨을 고른다')
+  })
+
+  it('지시의 종류와 감정은 spec 2.2 표와 같다', () => {
+    const effects = allPerformers.flatMap((performer) =>
+      performer.directives.map(({ id, effect }) => [
+        performer.id,
+        id,
+        effect.kind,
+        effect.kind === 'goad' ? effect.target.tag : 'self',
+        effect.emotion,
+      ]),
+    )
+    expect(effects.sort()).toEqual(
+      [
+        ['rex', 'pressGuest', 'goad', 'guest', 'irritation'],
+        ['rex', 'stepUp', 'soothe', 'self', 'attention'],
+        ['priya', 'cutHost', 'goad', 'host', 'irritation'],
+        ['priya', 'laughBig', 'release', 'self', 'excitement'],
+        ['okafor', 'confrontPanel', 'goad', 'panel', 'irritation'],
+        ['okafor', 'rebut', 'release', 'self', 'irritation'],
+        ['okafor', 'calmDown', 'soothe', 'self', 'irritation'],
+        ['mo', 'approachHost', 'goad', 'host', 'anxiety'],
+        ['mo', 'flex', 'release', 'self', 'excitement'],
+        ['june', 'stepUp', 'goad', 'panel', 'excitement'],
+        ['june', 'story', 'release', 'self', 'chatter'],
+      ].sort(),
+    )
+  })
+
+  it('부추기는 행동은 강도 1 이하다', () => {
+    for (const { id, effect } of allPerformers.flatMap((performer) => performer.directives)) {
+      if (effect.kind !== 'goad') continue
+      for (const emit of effect.action.emits) expect(emit.intensity, id).toBe(1)
+    }
   })
 
   it('모든 출연자와 스태프가 지시를 2개 이상 가진다', () => {
@@ -108,7 +171,124 @@ describe('토크쇼 콘텐츠', () => {
   it('무대 출연자는 home spot 수와 같고, 코너 시작 태그마다 그 태그의 무대 출연자가 있다', () => {
     expect(LINEUP.performers).toHaveLength(TALK_SHOW.homeSpots.length)
     const stageTags = new Set(LINEUP.performers.flatMap((performer) => performer.tags))
-    for (const corner of TALK_SHOW.corners) expect(stageTags).toContain(corner.startTag)
+    for (const { id, start } of TALK_SHOW.corners) {
+      if (start.by === 'performer') expect(stageTags, id).toContain(start.tag)
+    }
+  })
+
+  it('어떤 코너 둘을 골라도 콘텐츠 검증을 통과하고, 여는 출연자가 무대에 있다', () => {
+    const pool = TALK_SHOW_TEMPLATE.cornerPool
+    expect(pool.map(({ id }) => id)).toEqual(['guestTalk', 'armWrestling', 'expose', 'improv', 'audienceStory'])
+    const stageTags = new Set(LINEUP.performers.flatMap((performer) => performer.tags))
+    for (const { id, start } of pool) {
+      if (start.by === 'performer') expect(stageTags, id).toContain(start.tag)
+    }
+    for (const second of pool) {
+      for (const third of pool.filter((corner) => corner !== second)) {
+        const show = stageShow(TALK_SHOW_TEMPLATE, [second.id, third.id])
+        expect(validateShow(show, allPerformers, LINEUP.staff, LINEUP.equipment)).toEqual([])
+      }
+    }
+  })
+
+  describe('코너 대본', () => {
+    const corners = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool]
+    const scriptLines = corners.flatMap(({ scripts }) => scripts.flat())
+
+    it('코너마다 대본 2벌, 벌마다 10~12줄이고 첫 줄은 MC가 자기 말로 연다', () => {
+      for (const { id, scripts } of corners) {
+        expect(scripts, id).toHaveLength(2)
+        for (const script of scripts) {
+          expect(script.length, id).toBeGreaterThanOrEqual(10)
+          expect(script.length, id).toBeLessThanOrEqual(12)
+          expect(script[0], id).toEqual({ by: 'host', own: 'open' })
+          expect(new Set(script.map(({ by }) => by).filter((by) => by !== 'host')).size, id).toBeGreaterThanOrEqual(2)
+        }
+      }
+    })
+
+    it('한 대본에서 한 자리에 자기 말 칸이 대사 수보다 많지 않다', () => {
+      for (const { id, scripts } of corners) {
+        for (const script of scripts) {
+          for (const seat of SEATS) {
+            const says = script.filter((line) => line.by === seat && 'own' in line && line.own === 'say')
+            expect(says.length, `${id} ${seat}`).toBeLessThanOrEqual(3)
+          }
+        }
+      }
+    })
+
+    it('대본마다 상황이 다른 코너는 자기 말 칸에 그 상황을 적는다', () => {
+      const topicsOf = (id: string) =>
+        corners
+          .find((corner) => corner.id === id)
+          ?.scripts.map((script) => [
+            ...new Set(script.flatMap((line) => ('own' in line && line.own === 'say' ? [line.about] : []))),
+          ])
+      expect(topicsOf('improv')).toEqual([['hospital'], ['elevator']])
+      expect(topicsOf('audienceStory')).toEqual([['plant'], ['badJokes']])
+    })
+
+    it('상황이 적힌 대본에서 누가 어느 자리에 앉아도 모든 칸을 채울 말이 있다', () => {
+      for (const { id, scripts } of corners) {
+        for (const script of scripts) {
+          for (const seat of SEATS) {
+            const says = script.flatMap((line) => (line.by === seat && 'own' in line && line.own === 'say' ? [line] : []))
+            for (const { name, lines } of EVERYONE) {
+              const corner = lines?.corners[id]
+              const about = says[0]?.about
+              const usable = [...(corner?.say ?? []), ...(about === undefined ? [] : (corner?.about?.[about] ?? []))]
+              expect(usable.length, `${name} ${id} ${about} ${seat}`).toBeGreaterThanOrEqual(says.length)
+            }
+          }
+        }
+      }
+    })
+
+    it('공통 줄은 말투마다 있고, 누가 읽어도 같은 사연만 하나로 쓴다', () => {
+      const plain = scriptLines.flatMap((line) => ('text' in line && line.styles === undefined ? [line.text] : []))
+      for (const text of plain) expect(text).toMatch(/^".*"$/)
+    })
+
+    it('공통 줄은 특정인에게만 맞는 말을 쓰지 않는다', () => {
+      for (const line of scriptLines) {
+        if (!('text' in line)) continue
+        for (const text of sharedTexts(line)) expect(text).not.toMatch(/박사님|선수|할머니/)
+      }
+    })
+
+    it('같은 줄이 두 번 나오지 않는다', () => {
+      const shared = scriptLines.flatMap((line) => ('text' in line ? sharedTexts(line) : []))
+      const own = EVERYONE.flatMap(({ lines }) => (lines === undefined ? [] : allTexts(lines)))
+      const texts = [...shared, ...own]
+      expect(texts.filter((text, index) => texts.indexOf(text) !== index)).toEqual([])
+    })
+  })
+
+  describe.each(EVERYONE.map((person) => [person.name, person] as const))('%s의 대사', (_name, { lines }) => {
+    it('코너마다 여는 말 하나와 할 말 셋(상황이 나뉘면 상황마다 셋 이상), 수습과 버벅임을 정한 수만큼 갖는다', () => {
+      if (lines === undefined) throw new Error('대사가 없습니다')
+      const cornerIds = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool].map(({ id }) => id)
+      expect(Object.keys(lines.corners).sort()).toEqual([...cornerIds].sort())
+      for (const [id, { say, about = {} }] of Object.entries(lines.corners)) {
+        const situations = Object.values(about)
+        if (situations.length === 0) expect(say, id).toHaveLength(3)
+        for (const texts of situations) expect(say.length + texts.length, id).toBeGreaterThanOrEqual(3)
+      }
+      for (const [kind, texts] of Object.entries(lines.recover)) expect(texts.length, kind).toBeGreaterThanOrEqual(2)
+      expect(lines.recoverSelf.length).toBeGreaterThanOrEqual(2)
+      expect(lines.resume.length).toBeGreaterThanOrEqual(2)
+      expect(lines.stall.length).toBeGreaterThanOrEqual(3)
+    })
+  })
+
+  it('누구를 어느 자리에 앉혀도 콘텐츠 검증을 통과한다', () => {
+    // 한 칸씩 돌려 앉히면 모두가 모든 자리에 한 번씩 앉는다
+    for (let turn = 0; turn < EVERYONE.length; turn++) {
+      const [host, panel, guest, challenger, ...bench] = EVERYONE.map((_, index) => EVERYONE[(index + turn) % EVERYONE.length])
+      const { performers, bench: waiting } = castLineup({ host, panel, guest, challenger }, bench)
+      expect(validateShow(TALK_SHOW, [...performers, ...waiting], LINEUP.staff, LINEUP.equipment)).toEqual([])
+    }
   })
 
   it('스태프의 기준 방향 지시 설명은 성향 문구처럼 기준 방향(추적 중이면 대상)으로 쓴다', () => {
@@ -225,11 +405,6 @@ describe('토크쇼 콘텐츠', () => {
 })
 
 describe('라인업 감정·버릇·반사 반응 옮기기', () => {
-  const performerById = (id: string): PerformerDef => {
-    const found = allPerformers.find((performer) => performer.id === id)
-    if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
-    return found
-  }
   const mindOf = (id: string) => {
     const { mind } = performerById(id)
     if (mind === undefined) throw new Error(`mind가 없습니다: ${id}`)
@@ -261,15 +436,14 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
     const triggers = (id: string) =>
       performerById(id).reactions.map((reaction) => JSON.stringify(reaction.trigger))
     const t = (trigger: Trigger) => JSON.stringify(trigger)
-    expect(triggers('rex')).toEqual([t({ kind: 'corner', tag: 'host' })])
+    expect(triggers('rex')).toEqual([])
     expect(triggers('priya')).toEqual([
       t({ kind: 'laughter', min: 1, scope: 'perceived' }),
       t({ kind: 'noise', min: 3, scope: 'perceived' }),
     ])
-    expect(triggers('okafor')).toEqual([t({ kind: 'corner', tag: 'guest' })])
+    expect(triggers('okafor')).toEqual([])
     expect(triggers('mo')).toEqual([
       t({ kind: 'impact', min: 1, scope: 'targetsSelf' }),
-      t({ kind: 'corner', tag: 'athlete' }),
     ])
     expect(triggers('june')).toEqual([t({ kind: 'noise', min: 3, scope: 'perceived' })])
   })
@@ -316,6 +490,7 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
       step: 0,
       causeId: null,
       depth: 0,
+      fromBurst: false,
       label: '킥킥거림',
     }
     const targets = ['렉스', '준', null] as const
@@ -359,29 +534,17 @@ describe('라인업 감정·버릇·반사 반응 옮기기', () => {
     }
   })
 
-  it('오카포는 진정하세요 지시가 있고 짜증을 40 내린다', () => {
+  it('오카포는 진정하세요 지시로 자기 짜증을 달랜다', () => {
     const calm = performerById('okafor').directives.find((directive) => directive.id === 'calmDown')
     expect(calm).toMatchObject({
       label: '진정하세요',
       expect: '자리에서 숨을 고른다',
-      moodShifts: [{ emotion: 'irritation', amount: -40 }],
+      effect: { kind: 'soothe', emotion: 'irritation', action: { emits: [] } },
     })
-    expect(calm?.action.emits).toEqual([])
   })
 })
 
 describe('토크쇼 장비(Ruling 28)', () => {
-  const opened: Broadcast[] = []
-  afterEach(() => {
-    for (const broadcast of opened.splice(0)) broadcast.dispose()
-  })
-
-  const performerById = (id: string): PerformerDef => {
-    const found = allPerformers.find((performer) => performer.id === id)
-    if (found === undefined) throw new Error(`출연자가 없습니다: ${id}`)
-    return found
-  }
-
   // 모를 도발해 바디슬램(leap toward cause)을 끌어내는 시험용 출연자
   const HECKLER: PerformerDef = {
     ...performerById('okafor'),
@@ -397,12 +560,12 @@ describe('토크쇼 장비(Ruling 28)', () => {
         label: '도발',
         expect: '충격 1',
         // 모의 분노 반응은 감정으로 옮겨져 한 번의 분노로는 바로 터지지 않는다. 남은 충돌 반응으로 바디슬램을 끌어낸다.
-        action: {
+        effect: actionOnly({
           pose: 'angry',
           emits: [{ kind: 'impact', intensity: 1, target: { tag: 'athlete' } }],
-        },
+        }),
       },
-      { id: 'calm', label: '진정', expect: '없음', action: { pose: 'idle', emits: [] } },
+      { id: 'calm', label: '진정', expect: '없음', effect: actionOnly({ pose: 'idle', emits: [] }) },
     ],
   }
 
@@ -434,6 +597,47 @@ describe('토크쇼 장비(Ruling 28)', () => {
         sourceId: 'overheatedLight',
         causeId: breakImpact?.id,
       }),
+    )
+  })
+})
+
+describe('카메라에 흔들리는 출연자', () => {
+  it('프리야·모는 흥분, 오카포는 짜증이 쌓이고 렉스와 준은 흔들리지 않는다', () => {
+    const stirred = allPerformers.flatMap(({ id, mind }) =>
+      (mind?.sensitivities ?? []).flatMap((entry) =>
+        entry.on === 'situation' && entry.situation.kind === 'closeUp'
+          ? [{ id, emotion: entry.emotion, rate: entry.perShowMinute, label: entry.label }]
+          : [],
+      ),
+    )
+    const label = { noun: '카메라', clause: '카메라가 계속 따라붙은' }
+    expect(stirred).toHaveLength(3)
+    expect(stirred).toEqual(
+      expect.arrayContaining([
+        { id: 'priya', emotion: 'excitement', rate: 12, label },
+        { id: 'mo', emotion: 'excitement', rate: 12, label },
+        { id: 'okafor', emotion: 'irritation', rate: 12, label },
+      ]),
+    )
+  })
+
+  it('실제 오카포를 25초 클로즈업하면 짜증이 1단계에 든다', async () => {
+    const broadcast = await Broadcast.create({
+      show: TALK_SHOW,
+      performers: [performerById('rex'), performerById('okafor')],
+      bench: [],
+      staff: [],
+      equipment: [],
+      seed: 1,
+    })
+    opened.push(broadcast)
+    broadcast.step([
+      { type: 'track', cameraId: 'close', actorId: 'okafor' },
+      { type: 'switch', cameraId: 'close' },
+    ])
+    for (let i = 0; i < Math.round(25 / STEP_SECONDS); i++) broadcast.step([])
+    expect(broadcast.stageRecords()).toContainEqual(
+      expect.objectContaining({ actorId: 'okafor', emotion: 'irritation', stage: 1 }),
     )
   })
 })

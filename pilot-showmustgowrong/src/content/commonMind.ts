@@ -10,6 +10,9 @@ import { tuned } from './tuning'
 /** 공용 밋밋함 이유 이름표(감정의 silence 상황 = 눈에 띄는 일 없음. 버릇 소리는 방송 정적만 메운다). 출연자가 정적 민감도의 양만 바꿀 때 그대로 쓴다. */
 export const SILENCE_BOREDOM_LABEL = { noun: '밋밋한 진행', clause: '밋밋한 진행에 지친' } as const
 
+/** 클로즈업이 따라붙어 쌓인 이유 이름표. 카메라에 흔들리는 출연자들이 함께 쓴다. */
+export const CLOSE_UP_LABEL = { noun: '카메라', clause: '카메라가 계속 따라붙은' } as const
+
 /** 모든 출연자가 갖는 공용 민감도. 출연자 mind는 이것을 펼친 뒤 withSensitivities로 덮어쓰거나 더한다. */
 export const COMMON_SENSITIVITIES: SensitivityDef[] = [
   { emotion: 'anxiety', on: 'event', kind: 'anger', scope: 'perceived', amount: 8 },
@@ -51,6 +54,27 @@ export function withSensitivities(
     else result.push(override)
   }
   return result
+}
+
+/** 두 규칙의 양을 더한 규칙. 둘은 같은 열쇠여야 한다 */
+function sumSensitivity(own: SensitivityDef, extra: SensitivityDef): SensitivityDef {
+  if (own.on === 'event' && extra.on === 'event') return { ...own, amount: own.amount + extra.amount }
+  if (own.on === 'situation' && extra.on === 'situation') {
+    return { ...own, perShowMinute: own.perShowMinute + extra.perShowMinute }
+  }
+  return own
+}
+
+/** base에 extras를 얹는다. 같은 열쇠의 항목은 양을 더하고 없으면 뒤에 붙인다. */
+export function addSensitivities(
+  base: readonly SensitivityDef[],
+  extras: readonly SensitivityDef[],
+): SensitivityDef[] {
+  return extras.reduce<SensitivityDef[]>((result, extra) => {
+    const same = result.some((own) => sensitivityKey(own) === sensitivityKey(extra))
+    if (!same) return [...result, extra]
+    return result.map((own) => (sensitivityKey(own) === sensitivityKey(extra) ? sumSensitivity(own, extra) : own))
+  }, [...base])
 }
 
 /** 모든 출연자가 갖는 공용 터짐(작은 것은 강도 1, 큰 것은 강도 2) */

@@ -2,10 +2,11 @@
 import { cleanup, fireEvent, render as mount, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { vi, type MockInstance } from 'vitest'
-import { AUTO_SLOWMO_GAUGE_RATIO } from '@/content/balance'
+import { AUTO_SLOWMO_GAUGE_RATIO, INTERVENTION_SPEED } from '@/content/balance'
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
-import { Broadcast, type BroadcastSetup, type BroadcastView } from '@/sim/engine'
+import type { ChainShow } from '@/render/chainShow'
+import { Broadcast, type BroadcastSetup, type BroadcastView, type MyChainView } from '@/sim/engine'
 import { AdPanel } from './AdPanel'
 import { BroadcastStage, type BroadcastStageProps, type StageControls } from './BroadcastStage'
 import { ErrorScreen } from './ErrorScreen'
@@ -15,7 +16,7 @@ import { ResultScreen } from './ResultScreen'
 import type { BroadcastResult } from './useBroadcastLoop'
 
 const HALTED: BroadcastResult = {
-  summary: { peakViewers: 612.5, averageViewers: 540, eventCount: 30, maxChainDepth: 3, rootLine: null },
+  summary: { peakViewers: 612.5, averageViewers: 540, eventCount: 30, maxChainDepth: 3, rootLine: null, bestChain: null },
   longestChain: [
     { actorId: 'mo', step: 300, text: '모가 렉스에게 달려든다', depth: 1 },
     { actorId: 'rex', step: 302, text: '렉스가 넘어진다', depth: 2 },
@@ -81,6 +82,23 @@ describe('ResultScreen', () => {
       if (element === sentence) continue
       expect(textSizeRank(element), element.outerHTML.slice(0, 80)).toBeLessThan(rootRank)
     }
+  })
+
+  it('오늘 가장 컸던 내 연쇄의 경로, 번짐 수, 늘린 시청자를 보여 준다', () => {
+    const links = ['모', '오카포', '렉스'].map((name) => ({ sourceId: name, name, fromId: null, onAir: true }))
+    const bestChain: MyChainView = {
+      id: 1, cue: { count: 1, actorId: 'mo' }, state: 'scored', links, viewers: 32, shift: null,
+    }
+    mount(<ResultScreen {...NOOP_RESULT_PROPS} result={{ ...HALTED, summary: { ...HALTED.summary, bestChain } }} />)
+    const text = screen.getByTestId('result-best-chain').textContent
+    expect(text).toContain('모 → 오카포 → 렉스')
+    expect(text).toContain('3연쇄')
+    expect(text).toContain('+3.2만 명')
+  })
+
+  it('시청자를 늘린 내 연쇄가 없으면 없다고 알린다', () => {
+    mount(<ResultScreen {...NOOP_RESULT_PROPS} result={HALTED} />)
+    expect(screen.getByTestId('result-best-chain').textContent).toContain('없음')
   })
 
   it('뿌리가 없으면 카드 대신 "큰 사고 없이 끝났다"를 보여 주고, 연쇄 칸은 "연쇄 없음"이다', () => {
@@ -226,6 +244,8 @@ describe('BroadcastStage 생방송 화면', () => {
   })
 
   const CONTROLS: StageControls = {
+    chainShow: null,
+    caption: null,
     slowmo: 'none',
     interventionOpen: false,
     interventionSecondsLeft: 0,
@@ -240,6 +260,30 @@ describe('BroadcastStage 생방송 화면', () => {
     endAd: noop,
   }
 
+  const CHAIN_SHOW: ChainShow = {
+    chainId: 1,
+    phase: 'total',
+    phaseAge: 0,
+    cueActorId: 'mo',
+    cueAge: 1,
+    links: ['모', '렉스'].map((name) => ({ sourceId: name, name, fromId: null, onAir: true, age: 1 })),
+    viewers: 32,
+    shift: null,
+  }
+
+  it('내 연쇄의 글자를 보이고, 합계가 꽂히면 시청자 수를 튀긴다', () => {
+    const total = render({ controls: { ...CONTROLS, chainShow: CHAIN_SHOW } })
+    expect(total).toContain('data-testid="chain-banner"')
+    expect(total).not.toContain('chain-landed')
+    const landed = render({ controls: { ...CONTROLS, chainShow: { ...CHAIN_SHOW, phase: 'landed' } } })
+    expect(landed).toContain('chain-landed')
+  })
+
+  it('광고 중에는 내 연쇄의 글자를 가린다', () => {
+    const html = render({ controls: { ...CONTROLS, adBreak: true, chainShow: CHAIN_SHOW } })
+    expect(html).not.toContain('chain-banner')
+  })
+
   function render(overrides: Partial<BroadcastStageProps> = {}): string {
     return renderToStaticMarkup(
       <BroadcastStage
@@ -253,6 +297,7 @@ describe('BroadcastStage 생방송 화면', () => {
         onSelectTarget={noop}
         onDirect={noop}
         onBeginIntervention={noop}
+        onOpenHelp={noop}
         onLayoutChanged={noop}
         {...overrides}
       />,
@@ -276,12 +321,19 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).toContain('data-testid="viewers"')
     expect(html).toContain('data-testid="viewers-trend"')
     expect(html).toContain('data-testid="broadcast-time"')
-    expect(html).toMatch(/data-testid="corner"[^>]*>[^<]*오프닝 1\/3/)
+    expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/코너 1\/3\s+오프닝/)
     expect(html).toMatch(/data-testid="on-air-label"[^>]*>[^<]*카메라 2 클로즈업 · 대상 렉스/)
     expect(count(html, /data-testid="camera-preview"/g)).toBe(3)
     expect(html).toContain('data-testid="intervene-button"')
     expect(html).toContain('data-testid="ad-button"')
     expect(html).toContain('data-testid="event-log"')
+  })
+
+  it('코너가 바뀌면 그 코너의 제목이 크게 뜬다', () => {
+    const titleOf = (cornerIndex: 0 | 1) =>
+      /data-testid="corner-title".*?<\/section>/.exec(render({ view: { ...baseView, cornerIndex } }))?.[0]
+    expect(titleOf(0)).toContain('오프닝')
+    expect(titleOf(1)).toContain('게스트 토크')
   })
 
   it('지시로 고정된 클로즈업은 ON AIR와 미리보기 이름표에 고정과 되돌리는 법을 쓴다', () => {
@@ -346,7 +398,9 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).not.toContain('data-testid="event-log"')
     expect(count(html, /data-testid="misfire-chance"/g)).toBe(1)
     expect(count(html, /30%/g)).toBe(1)
-    expect(html).toContain('SLOW ×1/5')
+    expect(html).toContain(`SLOW ×1/${Math.round(1 / INTERVENTION_SPEED)}`)
+    // 위 띠가 흐려져도 지금 코너를 알 수 있다
+    expect(html).toMatch(/data-testid="slowmo-badge".*오프닝/)
     expect(html).toContain('8.6')
     expect(html).toContain('내성 1 소모 · 누적 피로 +1')
   })
@@ -361,10 +415,12 @@ describe('BroadcastStage 생방송 화면', () => {
       controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
       selectedTarget: { kind: 'performer', id: 'rex' },
     })
-    expect(html).toMatch(/data-testid="target-rex"[^>]*>[^<]*<span[^>]*>⚠ 한계<\/span>/)
-    expect(html).toMatch(/data-testid="target-mo"[^>]*>[^<]*<span[^>]*>내성 \d<\/span>/)
-    expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 지금 어떤 지시를 내려도 렉스가 방송을 박차고 나갑니다/)
-    expect(html).toMatch(/data-testid="directive-[^"]+"[^>]*data-walkout="true"/)
+    expect(html).toMatch(/data-testid="target-rex"[^>]*><kbd[^>]*>Q<\/kbd> 렉스<span[^>]*>⚠ 한계<\/span>/)
+    expect(html).toMatch(/data-testid="target-mo"[^>]*><kbd[^>]*>R<\/kbd> 모<span[^>]*>내성 \d<\/span>/)
+    expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 빨간 테두리 지시를 내리면 렉스가 방송을 박차고 나갑니다/)
+    expect(html).toMatch(/data-testid="directive-pressGuest"[^>]*data-walkout="true"/)
+    // 달래기는 내성을 쓰지 않아 이탈하지 않는다
+    expect(html).toMatch(/data-testid="directive-stepUp"[^>]*data-walkout="false"/)
   })
 
   it('내성이 남은 출연자의 판단 카드에는 이탈 경고 띠가 없다', () => {
@@ -376,7 +432,7 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).not.toContain('data-walkout="true"')
   })
 
-  it('판단 카드에 대상 탭(출연자 색), 지시 카드마다 번호·이름·예상·칩, 엇나갈 확률이 보인다', () => {
+  it('판단 카드에 대상 탭(출연자 색), 지시 카드마다 번호·이름·예상·예고, 엇나갈 확률이 보인다', () => {
     const html = render({
       controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
       selectedTarget: { kind: 'performer', id: 'okafor' },
@@ -385,10 +441,11 @@ describe('BroadcastStage 생방송 화면', () => {
     expect(html).toMatch(/data-testid="target-okafor"[^>]*style="[^"]*color:#14B8A6/)
     expect(html).toContain('1.')
     expect(html).toContain('진정하세요')
-    expect(html).toContain('짜증 ▼ 크게')
+    expect(html).toMatch(/data-testid="directive-forecast"[^>]*>짜증 ▼</)
+    expect(html).toMatch(/data-testid="directive-forecast"[^>]*>싱겁게 끝남</)
+    expect(html).toMatch(/data-testid="directive-cost"[^>]*>누적 피로 \+1</)
     expect(html).toContain('data-testid="emotion-bar-irritation"')
     expect(html).toContain('data-testid="misfire-chance"')
-    expect(html).toContain('data-testid="directive-chip"')
   })
 
   it('카메라 감독 카드는 감정 막대 없이 지시만 보인다', () => {
@@ -480,6 +537,7 @@ describe('BroadcastStage 생방송 화면', () => {
           onSelectTarget={noop}
           onDirect={noop}
           onBeginIntervention={noop}
+          onOpenHelp={noop}
           onLayoutChanged={onLayoutChanged}
         />,
       )
@@ -575,7 +633,8 @@ describe('BroadcastStage 생방송 화면', () => {
       const host = screen.getByTestId('studio-host')
       const monitor = screen.getByTestId('program-monitor')
       const canvases = Array.from(document.querySelectorAll('canvas'))
-      expect(canvases).toHaveLength(4)
+      // 송출 화면 하나와 미리보기 셋이 그림과 이름표를 한 장씩 갖는다
+      expect(canvases).toHaveLength(8)
       const slotOrder = () =>
         Array.from(screen.getByTestId('switcher-slots').children).map((slot) =>
           slot.getAttribute('data-testid'),

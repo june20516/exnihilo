@@ -44,4 +44,7 @@ export const COLORS = {
   impact: 0xffffff,
   anger: 0xe5484d,
   vignette: 0x000000,
+  /** 내가 일으킨 연쇄. 송출되지 않은 번짐은 회색이다 */
+  chainGold: 0xffd23f,
+  chainOffAir: 0xb6becb,
 } as const

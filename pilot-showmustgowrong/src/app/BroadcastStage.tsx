@@ -1,18 +1,23 @@
-import { useMemo, useState, type MouseEvent, type PointerEvent, type Ref } from 'react'
+import { useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import { INTERVENTION_SPEED, STEP_SECONDS, TREND_WINDOW_BODY_SECONDS } from '@/content/balance'
 import type { PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastInput, BroadcastSetup, BroadcastView } from '@/sim/engine'
+import { withTakenSeats } from '@/sim/takenSeats'
 import { ActorCardLayer, type ActorCardAnchor } from './ActorCardLayer'
 import { AdPanel } from './AdPanel'
+import { ChainBanner, FlyingTotal } from './ChainBanner'
+import { shakeStyle } from './chainText'
+import { CornerTitle } from './CornerTitle'
 import { HoverTip } from './HoverTip'
-import { sourceName, type HoverTipState } from './hoverTipContent'
+import { sourceName, type HoverSurface, type HoverTipState } from './hoverTipContent'
 import { EventLog, TOP_BAND_HEIGHT, TopBand } from './Hud'
+import { hotkeyPersonIds } from './hotkeys'
 import { InterventionPanel } from './InterventionPanel'
 import type { InterventionTarget } from './interventionTargets'
 import { GAUGE_LABELS } from './labels'
 import { sortPeopleLongestFirst, type LogPerson } from './logSegments'
 import { LAYOUT_GRIDS, layoutStorage, loadLayout, nextLayout, saveLayout, type LayoutMode } from './layout'
-import { OnAirColumn } from './OnAirColumn'
+import { OnAirColumn, type MonitorBindings } from './OnAirColumn'
 import { performerPalette, type PerformerPalette } from './performerPalette'
 import { TrendChart } from './TrendChart'
 import type { TrendRecorder } from './trendRecorder'
@@ -35,6 +40,7 @@ export interface StudioBindings {
   onPointerDown(event: PointerEvent<HTMLDivElement>): void
   /** 오른쪽 열의 추적 카메라 화면에서 끌어 조준하기를 시작한다. */
   onAimDragStart(cameraId: string, event: PointerEvent<HTMLElement>): void
+  monitor: MonitorBindings
 }
 
 export interface BroadcastStageProps {
@@ -56,6 +62,7 @@ export interface BroadcastStageProps {
    * 컨테이너가 이때 카드를 닫는다.
    */
   onLayoutChanged(mode: LayoutMode): void
+  onOpenHelp(): void
   studio?: StudioBindings
 }
 
@@ -90,11 +97,15 @@ export function BroadcastStage({
   onDirect,
   onBeginIntervention,
   onLayoutChanged,
+  onOpenHelp,
   studio,
 }: BroadcastStageProps) {
   const { show } = setup
   const { slowmo, interventionOpen, adPanelOpen, adBreak } = controls
-  const performers = useMemo(
+  const chainShow = adBreak ? null : controls.chainShow
+  const viewersRef = useRef<HTMLElement>(null)
+  const mainAreaRef = useRef<HTMLDivElement>(null)
+  const cast = useMemo(
     () =>
       new Map<string, PerformerDef>(
         [...setup.performers, ...setup.bench].map((performer) => [performer.id, performer]),
@@ -105,14 +116,16 @@ export function BroadcastStage({
   const logPeople = useMemo<LogPerson[]>(
     () =>
       sortPeopleLongestFirst(
-        [...performers.values()].flatMap((performer) => [
+        [...cast.values()].flatMap((performer) => [
           { name: performer.name, color: performer.color },
           { name: performer.shortName, color: performer.color },
         ]),
       ),
-    [performers],
+    [cast],
   )
-  const palette = useMemo(() => performerPalette(performers.values()), [performers])
+  const palette = useMemo(() => performerPalette(cast.values()), [cast])
+  /** 방송 중에 물려받은 자리(역할과 지시)를 반영한 출연자 */
+  const performers = view === null ? cast : withTakenSeats(cast, view.actors)
   const [layoutStore] = useState(layoutStorage)
   const [layout, setLayout] = useState<LayoutMode>(() => loadLayout(layoutStore))
   /** 사용자가 배치를 바꿀 때만 저장한다(열 때는 저장소를 건드리지 않는다) */
@@ -123,9 +136,19 @@ export function BroadcastStage({
   }
   useLayoutHotkey(() => changeLayout(nextLayout(layout)))
   const grid = LAYOUT_GRIDS[layout]
+  const hotkeyIds = hotkeyPersonIds(setup)
   const cardActor = actorCard === null ? undefined : view?.actors.find((actor) => actor.id === actorCard.actorId)
   const cardPerformer = actorCard === null ? undefined : performers.get(actorCard.actorId)
   const cardShown = actorCard !== null && cardActor !== undefined && cardPerformer !== undefined
+  const cardOn = (surface: HoverSurface): boolean => cardShown && actorCard.surface === surface
+  const actorCardLayer = cardShown && (
+    <ActorCardLayer
+      anchor={actorCard}
+      actor={cardActor}
+      performer={cardPerformer}
+      nameOf={(id) => sourceName(id, { ...setup, show })}
+    />
+  )
   const highlightedEventId = slowmo === 'auto' ? (view?.autoSlowmo?.eventId ?? null) : null
   const alertGauge = slowmo === 'auto' ? (view?.autoSlowmo?.gauge ?? null) : null
 
@@ -142,6 +165,9 @@ export function BroadcastStage({
             alertGauge={alertGauge}
             layout={layout}
             onLayoutChange={changeLayout}
+            onOpenHelp={onOpenHelp}
+            viewersRef={viewersRef}
+            chainLanded={chainShow?.phase === 'landed'}
           />
         </div>
       ) : (
@@ -171,6 +197,8 @@ export function BroadcastStage({
                 performers={performers}
                 staff={setup.staff}
                 cameras={show.cameras}
+                nameOf={(id) => sourceName(id, { ...setup, show })}
+                hotkeyIds={hotkeyIds}
                 selected={selectedTarget}
                 onSelect={onSelectTarget}
                 onDirect={onDirect}
@@ -196,10 +224,10 @@ export function BroadcastStage({
         {/* 송출 화면 크게에서는 오른쪽 위 작은 칸(16:9)이 된다. 호버 설명이 칸 밖으로 나갈 수 있게 자르기는 host가 한다 */}
         <div
           data-testid="studio"
-          style={{ gridArea: 'studio' }}
-          className={`relative min-h-0 min-w-0 rounded-xl border-2 border-slate-800 bg-[#14141c] ${
+          style={{ gridArea: 'studio', ...shakeStyle(chainShow) }}
+          className={`chain-shake relative min-h-0 min-w-0 rounded-xl border-2 border-slate-800 bg-[#14141c] ${
             grid.mainArea === 'studio' ? '' : 'aspect-video'
-          } ${cardShown ? 'z-[13]' : ''}`}
+          } ${cardOn('studio') ? 'z-[13]' : ''}`}
         >
           <div
             ref={studio?.hostRef}
@@ -216,22 +244,19 @@ export function BroadcastStage({
             </div>
           )}
           {hoverTip !== null && <HoverTip tip={hoverTip} />}
-          {cardShown && (
-            <ActorCardLayer
-              anchor={actorCard}
-              actor={cardActor}
-              performer={cardPerformer}
-              nameOf={(id) => sourceName(id, { ...setup, show })}
-            />
-          )}
+          {cardOn('studio') && actorCardLayer}
         </div>
         {view !== null && (
           <OnAirColumn
             view={view}
             show={show}
+            caption={controls.caption}
             performers={performers}
+            hotkeyIds={hotkeyIds}
             onSwitch={(cameraId) => controls.send({ type: 'switch', cameraId })}
             onAimDragStart={studio?.onAimDragStart}
+            monitor={studio?.monitor}
+            monitorRaised={cardOn('monitor')}
             previews={grid.previews}
             monitorFills={grid.mainArea === 'monitor'}
             dimStyle={interventionOpen ? DIM_STYLE : undefined}
@@ -244,13 +269,23 @@ export function BroadcastStage({
             }
           />
         )}
+        {/* 송출 화면 칸은 넘치는 것을 자르므로 정보 카드는 그 칸과 겹친 층에 놓는다 */}
+        {cardOn('monitor') && (
+          <div style={{ gridArea: 'monitor' }} className="pointer-events-none absolute inset-0 z-20">
+            {actorCardLayer}
+          </div>
+        )}
         {/* 슬로모션 배지와 광고 화면은 배치와 상관없이 크게 보이는 칸(송출 화면 크게에서는 송출 모니터) 위에 띄운다(Ruling 10) */}
         <div
+          ref={mainAreaRef}
           style={{ gridArea: grid.mainArea }}
           className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl"
         >
           {view !== null && slowmo === 'intervention' && !adBreak && (
-            <InterventionBadge secondsLeft={controls.interventionSecondsLeft} />
+            <InterventionBadge
+              cornerLabel={show.corners[view.cornerIndex].label}
+              secondsLeft={controls.interventionSecondsLeft}
+            />
           )}
           {view !== null && slowmo === 'auto' && !adBreak && (
             <AutoSlowmoBadge
@@ -261,6 +296,14 @@ export function BroadcastStage({
               }
             />
           )}
+          {view !== null && (
+            <CornerTitle
+              key={view.cornerIndex}
+              label={show.corners[view.cornerIndex].label}
+              order={view.cornerIndex + 1}
+            />
+          )}
+          {chainShow !== null && <ChainBanner show={chainShow} />}
           {adBreak && <CommercialBreak secondsLeft={controls.adBreakSecondsLeft} />}
         </div>
         {/* 광고 패널은 오른쪽 열의 개입·광고 버튼 위 칸 안에만 놓이고, 넘치면 그 안에서 스크롤한다 */}
@@ -285,6 +328,9 @@ export function BroadcastStage({
           </g>
         </svg>
       </div>
+      {chainShow?.phase === 'flying' && (
+        <FlyingTotal show={chainShow} fromRef={mainAreaRef} toRef={viewersRef} />
+      )}
     </main>
   )
 }
@@ -357,8 +403,14 @@ function BroadcastButtons({ view, controls, onBeginIntervention }: BroadcastButt
   )
 }
 
-/** 개입 중 스튜디오 위: 느려진 배율과 남은 선택 시간을 크게(spec 8.2) */
-function InterventionBadge({ secondsLeft }: { secondsLeft: number }) {
+interface InterventionBadgeProps {
+  /** 지금 코너. 개입 중에는 위 띠가 흐려져 여기서도 보인다 */
+  cornerLabel: string
+  secondsLeft: number
+}
+
+/** 개입 중 스튜디오 위: 지금 코너, 느려진 배율, 남은 선택 시간을 크게(spec 8.2) */
+function InterventionBadge({ cornerLabel, secondsLeft }: InterventionBadgeProps) {
   return (
     <div
       data-testid="slowmo-badge"
@@ -367,6 +419,7 @@ function InterventionBadge({ secondsLeft }: { secondsLeft: number }) {
       <span className="rounded-full bg-red-600 px-3 py-1 text-lg font-black">
         SLOW ×1/{Math.round(1 / INTERVENTION_SPEED)}
       </span>
+      <span className="text-xl font-black text-amber-200">{cornerLabel}</span>
       <span
         data-testid="intervention-seconds"
         className="text-3xl font-black tabular-nums text-amber-300"

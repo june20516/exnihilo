@@ -10,6 +10,13 @@ import {
   type BroadcastView,
   type ChainLine,
 } from '@/sim/engine'
+import { ScriptRunner, type Caption } from '@/script/scriptRunner'
+import {
+  CHAIN_FLIGHT_REAL_SECONDS,
+  CHAIN_HOP_REAL_SECONDS,
+  CHAIN_RESULT_REAL_SECONDS,
+} from '@/content/balance'
+import { ChainShowPlayer, type ChainShow } from '@/render/chainShow'
 import type { BroadcastErrorKind } from './ErrorScreen'
 import { BroadcastLoop, type LoopSnapshot, type Slowmo } from './loopState'
 
@@ -31,6 +38,10 @@ export interface BroadcastLoopControls {
   error: BroadcastError | null
   /** 방송이 끝나면(완료 또는 중단) 채워진다. */
   result: BroadcastResult | null
+  /** 지금 보일 대본 자막. 광고 중에는 null */
+  caption: Caption | null
+  /** 지금 보일 내 연쇄. 아직 지시하지 않았으면 null */
+  chainShow: ChainShow | null
   slowmo: Slowmo
   interventionOpen: boolean
   interventionSecondsLeft: number
@@ -67,30 +78,51 @@ function errorMessage(error: unknown): string {
 /**
  * 방송 한 회를 실시간으로 돌린다. requestAnimationFrame의 timestamp로 실제 경과 시간을 재고
  * 속도 규칙은 BroadcastLoop가 맡는다. setup이 바뀌면 새 방송을 만든다(호출 쪽에서 useMemo로 고정).
+ * paused면 화면은 그대로 두고 시간만 멈춘다.
  */
-export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
+export function useBroadcastLoop(setup: BroadcastSetup, paused: boolean): BroadcastLoopControls {
   const loopRef = useRef<BroadcastLoop<BroadcastView> | null>(null)
+  const pausedRef = useRef(paused)
   const [view, setView] = useState<BroadcastView | null>(null)
   const [snapshot, setSnapshot] = useState<LoopSnapshot>(INITIAL_SNAPSHOT)
+  const [caption, setCaption] = useState<Caption | null>(null)
+  const [chainShow, setChainShow] = useState<ChainShow | null>(null)
   const [error, setError] = useState<BroadcastError | null>(null)
   const [result, setResult] = useState<BroadcastResult | null>(null)
+
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
 
   useEffect(() => {
     // StrictMode 이중 마운트: 먼저 만든 방송은 정리 뒤 도착하면 바로 해제한다.
     let disposed = false
     let broadcast: Broadcast | null = null
+    const script = new ScriptRunner({
+      show: setup.show,
+      performers: [...setup.performers, ...setup.bench],
+      seed: setup.seed,
+    })
+    const chainPlayer = new ChainShowPlayer({
+      hopSeconds: CHAIN_HOP_REAL_SECONDS,
+      resultSeconds: CHAIN_RESULT_REAL_SECONDS,
+      flightSeconds: CHAIN_FLIGHT_REAL_SECONDS,
+    })
     let frameId = 0
     let lastTimestamp: number | null = null
 
-    const publish = (loop: BroadcastLoop<BroadcastView>): void => {
+    const publish = (loop: BroadcastLoop<BroadcastView>, seconds: number): void => {
+      // 광고가 화면을 가리는 동안에는 멈춰 두었다가 이어서 보인다
+      setChainShow(chainPlayer.advance(loop.view.myChain, loop.snapshot().adBreak ? 0 : seconds))
       setView(loop.view)
+      setCaption(loop.snapshot().adBreak ? null : script.caption())
       setSnapshot(loop.snapshot())
     }
 
     const onFrame = (timestamp: number): void => {
       const loop = loopRef.current
       if (disposed || loop === null || broadcast === null) return
-      const seconds = lastTimestamp === null ? 0 : (timestamp - lastTimestamp) / 1000
+      const seconds = lastTimestamp === null || pausedRef.current ? 0 : (timestamp - lastTimestamp) / 1000
       lastTimestamp = timestamp
       try {
         loop.frame(seconds)
@@ -98,7 +130,7 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
         setError({ kind: 'runtime', message: errorMessage(frameError) })
         return
       }
-      publish(loop)
+      publish(loop, seconds)
       const current = loop.snapshot()
       if (current.ended) {
         setResult({
@@ -119,9 +151,9 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
           return
         }
         broadcast = created
-        const loop = new BroadcastLoop(created)
+        const loop = new BroadcastLoop(created, () => script.advance(created.stepReport()))
         loopRef.current = loop
-        publish(loop)
+        publish(loop, 0)
         frameId = requestAnimationFrame(onFrame)
       },
       (createError: unknown) => {
@@ -168,6 +200,8 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
     view,
     error,
     result,
+    caption,
+    chainShow,
     slowmo: snapshot.slowmo,
     interventionOpen: snapshot.interventionOpen,
     interventionSecondsLeft: snapshot.interventionSecondsLeft,

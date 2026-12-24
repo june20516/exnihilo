@@ -1,6 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 import { INTERVENTION_REAL_SECONDS } from '../../src/content/balance'
 import { TUNING_STORAGE_KEY } from '../../src/content/tuning'
+import {
+  actorAnchor,
+  dragCloseupTo,
+  dragTo,
+  expectInViewport,
+  markPage,
+  monitorActorPoint,
+  openBroadcast,
+  pageWasKept,
+  startFromCasting,
+  storeTuning,
+} from './support'
 
 const SCREENSHOT_PATH = 'tests/screens/broadcast-1280x720.png'
 const INTERVENTION_SCREENSHOT_PATH = 'tests/screens/broadcast-intervention-1280x720.png'
@@ -12,23 +24,6 @@ async function saveScreenshot(page: Page, path: string): Promise<void> {
 }
 const GAUGES = ['sexual', 'violence', 'drugs', 'language'] as const
 const SWITCHERS = ['wide', 'close', 'audienceCam'] as const
-
-/** 시드를 고정해 방송을 열고 첫 화면(시청자 수)이 뜰 때까지 기다린다. */
-async function openBroadcast(page: Page): Promise<void> {
-  await page.goto('/?seed=1')
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
-}
-
-/** 요소가 1280×720 뷰포트 안에 완전히 들어와 있는가. body가 overflow hidden이라 scrollHeight만으로는 잘림을 못 잡는다. */
-async function expectInViewport(page: Page, testId: string): Promise<void> {
-  const box = await page.getByTestId(testId).boundingBox()
-  expect(box, `${testId}가 보이지 않습니다`).not.toBeNull()
-  if (box === null) return
-  expect(box.x, `${testId} 왼쪽이 화면 밖`).toBeGreaterThanOrEqual(0)
-  expect(box.y, `${testId} 위쪽이 화면 밖`).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width, `${testId} 오른쪽이 화면 밖`).toBeLessThanOrEqual(1280)
-  expect(box.y + box.height, `${testId} 아래쪽이 화면 밖`).toBeLessThanOrEqual(720)
-}
 
 test('1280×720 한 화면에 시청자 수, 게이지 4개, 스위처 3개가 보인다', async ({ page }) => {
   await openBroadcast(page)
@@ -81,7 +76,7 @@ test('L로 세 배치를 돌아도 위 띠는 한 줄로 넘치지 않고 주요
     if (layout !== 'onair') await page.keyboard.press('l')
   }
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startFromCasting(page)
   await expect(main).toHaveAttribute('data-layout', 'onair')
 })
 
@@ -133,48 +128,6 @@ test('미리보기를 누르면 그 카메라가 송출되고 ON AIR 이름표�
   await page.getByTestId('switcher-slot-audienceCam').click()
   await expect(label).toContainText('카메라 3 관객석')
 })
-
-/**
- * 출연자 몸 중심의 화면 좌표(스튜디오 host 기준 CSS px). 앱이 매 프레임 host의
- * data-actor-anchors에 싣는 값을 읽는다(투영 좌표를 하드코딩하지 않는다).
- */
-async function actorAnchor(page: Page, actorId: string): Promise<{ x: number; y: number }> {
-  const host = page.getByTestId('studio-host')
-  await expect(host).toHaveAttribute('data-actor-anchors', new RegExp(`"${actorId}"`))
-  const raw = await host.getAttribute('data-actor-anchors')
-  const anchors: Record<string, [number, number]> = JSON.parse(raw ?? '{}')
-  const [x, y] = anchors[actorId]
-  return { x, y }
-}
-
-/** 스튜디오에 그린 카메라 표시의 자리(스튜디오 영역 CSS 좌표) */
-async function cameraAnchor(page: Page, cameraId: string): Promise<{ x: number; y: number }> {
-  const host = page.getByTestId('studio-host')
-  await expect(host).toHaveAttribute('data-camera-anchors', new RegExp(`"${cameraId}"`))
-  const raw = await host.getAttribute('data-camera-anchors')
-  const anchors: Record<string, [number, number]> = JSON.parse(raw ?? '{}')
-  const [x, y] = anchors[cameraId]
-  return { x, y }
-}
-
-/** 페이지 좌표의 from에서 스튜디오의 출연자 actorId까지 마우스로 끌어 놓는다. */
-async function dragTo(page: Page, from: { x: number; y: number }, actorId: string): Promise<void> {
-  const box = await page.getByTestId('studio-host').boundingBox()
-  if (box === null) throw new Error('스튜디오가 보이지 않습니다')
-  const to = await actorAnchor(page, actorId)
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 8 })
-  await page.mouse.up()
-}
-
-/** 스튜디오의 클로즈업 카메라 표시에서 출연자까지 끈다. */
-async function dragCloseupTo(page: Page, actorId: string): Promise<void> {
-  const box = await page.getByTestId('studio-host').boundingBox()
-  if (box === null) throw new Error('스튜디오가 보이지 않습니다')
-  const camera = await cameraAnchor(page, 'close')
-  await dragTo(page, { x: box.x + camera.x, y: box.y + camera.y }, actorId)
-}
 
 /** 사고 로그에 보이는 가장 최근 줄 번호. 줄이 없으면 -1 */
 async function newestLogIndex(page: Page): Promise<number> {
@@ -294,14 +247,14 @@ test('개입 버튼 → 출연자 클릭 → 카드와 줄어드는 남은 시�
   await expect.poll(readSeconds, { timeout: 3_000 }).toBeLessThan(first - 0.5)
   await saveScreenshot(page, INTERVENTION_SCREENSHOT_PATH)
 
-  // stepUp: 카메라로 돌진하며 소음 1을 낸다(lineup.ts). 지시 뒤에 생긴 줄(data-log-index가 더 큰 줄)에
-  // 그 소음이 남는다. 줄 개수는 로그가 밀리면 흔들리므로 세지 않는다.
+  // pressGuest: 게스트에게 분노 1을 낸다(lineup.ts). 지시 뒤에 생긴 줄(data-log-index가 더 큰 줄)에
+  // 그 분노가 남는다. 줄 개수는 로그가 밀리면 흔들리므로 세지 않는다.
   const lastIndexBefore = await newestLogIndex(page)
-  await card.getByTestId('directive-stepUp').click()
+  await card.getByTestId('directive-pressGuest').click()
   await expect(panel).toBeHidden()
   await expect
     .poll(() => logTextsAfter(page, lastIndexBefore), { timeout: 3_000 })
-    .toContain('렉스 쪽에서 소리가 난다')
+    .toEqual(expect.arrayContaining([expect.stringMatching(/렉스가 오카포에게/)]))
   // 지시가 반영돼 내성이 하나 줄었다
   await page.keyboard.press('Space')
   await expect(page.getByTestId('target-rex')).toContainText('내성 4')
@@ -352,29 +305,34 @@ test('클로즈업 미리보기 화면에서 출연자에게 끌어도 대상이
   await expect(page.getByTestId('switcher-slot-close')).toHaveAttribute('data-on-air', 'true')
 })
 
-test('출연자를 클릭하면 클로즈업은 그대로 두고 정보 카드를 고정해 띄운다', async ({ page }) => {
+test('출연자에 마우스를 올리면 정보 카드가 보이고, 클릭하면 그 사람을 고른 채 개입이 열린다', async ({ page }) => {
   await openBroadcast(page)
   const host = page.getByTestId('studio-host')
-  await host.click({ position: await actorAnchor(page, 'mo') })
   const card = page.getByTestId('actor-card')
-  await expect(card).toContainText('레슬러')
+  await host.hover({ position: await actorAnchor(page, 'mo') })
+  await expect(card).toContainText('도전자')
   await expect(card).toContainText('왜 저러나')
   await expect(page.getByTestId('card-dim')).toBeAttached()
-  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText(
-    '대상 렉스',
-  )
-  // 마우스가 다른 곳에 가도 고정된 카드는 남고, Esc로 닫힌다
-  await page.mouse.move(5, 5)
-  await expect(card).toBeVisible()
-  await page.keyboard.press('Escape')
+
+  await host.click({ position: await actorAnchor(page, 'mo') })
+  const panel = page.getByTestId('intervention-panel')
+  await expect(panel.getByTestId('target-card')).toContainText('모')
+  await expect(panel.getByTestId('directive-flex')).toBeVisible()
   await expect(card).toBeHidden()
-  await expect(page.getByTestId('card-dim')).toHaveCount(0)
+  // 클로즈업 대상은 바뀌지 않는다
+  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText('대상 렉스')
+
+  // 열린 개입 안에서 다른 출연자를 누르면 대상만 바뀐다
+  await host.click({ position: await actorAnchor(page, 'rex') })
+  await expect(panel.getByTestId('directive-stepUp')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
 })
 
-test('정보 카드는 스튜디오 패널 안에 놓이고 다른 곳을 누르면 닫힌다', async ({ page }) => {
+test('정보 카드는 스튜디오 패널 안에 놓이고 마우스가 벗어나면 닫힌다', async ({ page }) => {
   await openBroadcast(page)
   const host = page.getByTestId('studio-host')
-  await host.click({ position: await actorAnchor(page, 'okafor') })
+  await host.hover({ position: await actorAnchor(page, 'okafor') })
   const card = page.getByTestId('actor-card')
   await expect(card).toBeVisible()
   const panel = await page.getByTestId('studio').boundingBox()
@@ -399,7 +357,7 @@ test('가장자리에 가까운 출연자의 정보 카드도 패널 안에 있�
       (await host.getAttribute('data-actor-half-sizes')) ?? '{}',
     )
     const [halfWidth, halfHeight] = halfSizes[actorId]
-    await host.click({ position: anchor })
+    await host.hover({ position: anchor })
     await expect(card).toBeVisible()
     const panel = await page.getByTestId('studio').boundingBox()
     const hostBox = await host.boundingBox()
@@ -414,7 +372,7 @@ test('가장자리에 가까운 출연자의 정보 카드도 패널 안에 있�
     const overlapWidth = Math.min(box.x + box.width, centerX + halfWidth) - Math.max(box.x, centerX - halfWidth)
     const overlapHeight = Math.min(box.y + box.height, centerY + halfHeight) - Math.max(box.y, centerY - halfHeight)
     expect(overlapWidth > 0 && overlapHeight > 0, `${actorId} 카드가 출연자를 덮습니다`).toBe(false)
-    await page.keyboard.press('Escape')
+    await page.mouse.move(5, 5)
     await expect(card).toBeHidden()
   }
 })
@@ -435,7 +393,7 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
       (await host.getAttribute('data-actor-half-sizes')) ?? '{}',
     )
     const [halfWidth, halfHeight] = halfSizes[actorId]
-    await host.click({ position: anchor })
+    await host.hover({ position: anchor })
     await expect(card).toBeVisible()
     const panel = await page.getByTestId('studio').boundingBox()
     const hostBox = await host.boundingBox()
@@ -450,7 +408,7 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
     const overlapWidth = Math.min(box.x + box.width, centerX + halfWidth) - Math.max(box.x, centerX - halfWidth)
     const overlapHeight = Math.min(box.y + box.height, centerY + halfHeight) - Math.max(box.y, centerY - halfHeight)
     expect(overlapWidth > 0 && overlapHeight > 0, `${actorId} 카드가 출연자를 덮습니다`).toBe(false)
-    await page.keyboard.press('Escape')
+    await page.mouse.move(5, 5)
     await expect(card).toBeHidden()
   }
 
@@ -458,14 +416,14 @@ test('스튜디오 크게에서도 정보 카드는 패널 안에 있고 그 출
   await page.getByRole('button', { name: '송출 화면 크게' }).click()
   await expect(page.getByRole('main')).toHaveAttribute('data-layout', 'onair')
   await expect.poll(async () => (await host.boundingBox())?.width ?? 1000).toBeLessThan(300)
-  await host.click({ position: await actorAnchor(page, 'okafor') })
+  await host.hover({ position: await actorAnchor(page, 'okafor') })
   await expect(card).toBeVisible()
   await expectInViewport(page, 'actor-card')
 })
 
-test('정보 카드를 고정한 뒤 L로 배치를 바꾸면 카드가 닫힌다', async ({ page }) => {
+test('정보 카드가 떠 있을 때 L로 배치를 바꾸면 카드가 닫힌다', async ({ page }) => {
   await openBroadcast(page)
-  await page.getByTestId('studio-host').click({ position: await actorAnchor(page, 'mo') })
+  await page.getByTestId('studio-host').hover({ position: await actorAnchor(page, 'mo') })
   const card = page.getByTestId('actor-card')
   await expect(card).toBeVisible()
   await page.keyboard.press('l')
@@ -528,14 +486,6 @@ test("'관객석 비춰 주세요' 뒤 이름표가 지시 고정을 알리고 �
   await expect(label).not.toContainText('지시로 고정')
 })
 
-/** 페이지 스크립트보다 먼저 localStorage에 조정값을 둔다. 새로고침 때마다 다시 쓰므로 새로고침 테스트에는 쓰지 않는다. */
-async function storeTuning(page: Page, json: string): Promise<void> {
-  await page.addInitScript(
-    ([key, value]) => window.localStorage.setItem(key, value),
-    [TUNING_STORAGE_KEY, json] as const,
-  )
-}
-
 const MTB_INPUT = '작은 터짐 평균 대기 숫자'
 
 test('저장된 조정값이 있으면 백틱으로 연 수치 조정에 그 값과 바뀜이 보인다', async ({ page }) => {
@@ -589,26 +539,17 @@ test('패널에서 바꾼 값은 다음 방송부터 표시되고 새로고침 �
   await expect(page.getByTestId('switcher-slot-wide')).toHaveAttribute('data-on-air', 'true')
 
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startFromCasting(page)
   await page.keyboard.press('`')
   await expect(dialog.getByLabel(MTB_INPUT)).toHaveValue('120')
   await expect(dialog.getByText('바뀜')).toHaveCount(1)
   await expect(dialog.getByText('다음 방송부터')).toHaveCount(0)
 })
 
-/** 페이지에 표식을 둔다. 다시 불러오면 사라지므로 다시 하기가 페이지를 다시 불러왔는지 가린다 */
-async function markPage(page: Page): Promise<void> {
-  await page.evaluate(() => Reflect.set(window, '__beforeRestart', true))
-}
-
-async function pageWasKept(page: Page): Promise<boolean> {
-  return page.evaluate(() => Reflect.get(window, '__beforeRestart') === true)
-}
-
 async function restartFromResult(page: Page): Promise<void> {
   // 방송 길이 실제 10초라 결과 화면은 실제 약 10초 뒤에 뜬다
   await page.getByTestId('restart-button').click({ timeout: 20_000 })
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startFromCasting(page)
 }
 
 test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨으면 다시 불러와 바뀐 값으로 시작한다', async ({ page }) => {
@@ -620,7 +561,7 @@ test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨�
     [TUNING_STORAGE_KEY] as const,
   )
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startFromCasting(page)
 
   // 바꾼 값이 없으면 같은 페이지에서 새 방송을 시작한다
   await markPage(page)
@@ -673,7 +614,77 @@ test('세 배치 모두에서 송출 전환(1·2·3)과 클로즈업 드래그�
   }
 })
 
-test('개입 중 판단 카드에 감정 변화 칩이 보이고 Esc로 닫힌다', async ({ page }) => {
+test('사람 키로 클로즈업 대상을 바꾸고, 개입 중에는 사람 키와 지시 키로 지시한다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('2')
+  await page.keyboard.press('w')
+  await expect(page.getByTestId('on-air-label')).toContainText('대상 프리야')
+  await page.keyboard.press('Space')
+  const panel = page.getByTestId('intervention-panel')
+  await page.keyboard.press('r')
+  await expect(panel.getByTestId('target-mo')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('on-air-label')).toContainText('대상 프리야')
+  await page.keyboard.press('a')
+  await expect(panel).toBeHidden()
+  await expect(page.getByTestId('event-log')).toContainText('PD의 신호에 모')
+})
+
+test('도움말을 열면 단축키가 보이고 방송이 멈추며, 닫으면 이어진다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('Space')
+  await page.getByTestId('help-button').click()
+  const help = page.getByRole('dialog', { name: '도움말' })
+  await expect(help).toContainText('클로즈업')
+  const seconds = page.getByTestId('intervention-seconds')
+  const frozen = await seconds.textContent()
+  await page.waitForTimeout(700)
+  await expect(seconds).toHaveText(frozen ?? '')
+  await page.keyboard.press('Escape')
+  await expect(help).toBeHidden()
+  await expect(page.getByTestId('intervention-panel')).toBeVisible()
+  await expect(seconds).not.toHaveText(frozen ?? '')
+})
+
+test('송출 화면 크게에서만 큰 화면에 브라운관 효과가 깔린다', async ({ page }) => {
+  await openBroadcast(page)
+  await expect(page.getByTestId('crt')).toHaveCount(0)
+  await page.keyboard.press('l')
+  await page.keyboard.press('l')
+  await expect(page.getByTestId('program-monitor').getByTestId('crt')).toBeVisible()
+  await expect(page.getByTestId('crt')).toHaveCount(1)
+})
+
+test('송출 화면 크게에서 큰 화면의 출연자를 올려 보고, 눌러 개입하고, 카메라를 끌어 놓는다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('l')
+  await page.keyboard.press('l')
+  await expect(page.getByTestId('crt')).toBeVisible()
+  const panel = page.getByTestId('intervention-panel')
+
+  const priya = await monitorActorPoint(page, 'priya')
+  await page.mouse.move(priya.x, priya.y)
+  await expect(page.getByTestId('actor-card-layer')).toContainText('프리야')
+  await expectInViewport(page, 'actor-card-layer')
+
+  const slot = await page.getByTestId('switcher-slot-close').boundingBox()
+  if (slot === null) throw new Error('클로즈업 칸이 보이지 않습니다')
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2)
+  await page.mouse.down()
+  const target = await monitorActorPoint(page, 'priya')
+  await page.mouse.move(target.x, target.y, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText('대상 프리야')
+  await expect(panel).toBeHidden()
+
+  const rex = await monitorActorPoint(page, 'rex')
+  await page.mouse.click(rex.x, rex.y)
+  await expect(panel.getByTestId('target-rex')).toHaveAttribute('aria-pressed', 'true')
+  const mo = await monitorActorPoint(page, 'mo')
+  await page.mouse.click(mo.x, mo.y)
+  await expect(panel.getByTestId('target-mo')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('개입 중 판단 카드에 지금 누르면 어떻게 될지가 보이고 Esc로 닫힌다', async ({ page }) => {
   await openBroadcast(page)
   await page.keyboard.press('Space')
   const panel = page.getByTestId('intervention-panel')
@@ -681,9 +692,8 @@ test('개입 중 판단 카드에 감정 변화 칩이 보이고 Esc로 닫힌�
   await page.getByTestId('studio-host').click({ position: await actorAnchor(page, 'rex') })
   const card = panel.getByTestId('target-card')
   await expect(card).toBeVisible()
-  await expect(card.getByTestId('directive-chip').first()).toBeVisible()
-  // 칩은 '감정 ▲/▼ 크기' 형태다
-  await expect(card.getByTestId('directive-chip').first()).toHaveText(/[▲▼] (조금|꽤|크게)/)
+  await expect(card.getByTestId('directive-stepUp').getByTestId('directive-forecast')).toHaveText('주목 욕구 ▼')
+  await expect(card.getByTestId('directive-pressGuest').getByTestId('directive-forecast')).toHaveText('오카포 짜증 ▲')
   await expectInViewport(page, 'target-card')
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()

@@ -3,6 +3,7 @@ import {
   AUTO_SLOWMO_GAUGE_RATIO,
   CHAIN_BONUS_PER_DEPTH,
   INTENSITY_POINTS,
+  MINOR_EVENT_FACTOR,
   NOVELTY,
   PRESENCE_MULTIPLIER,
   RATING_LIMITS,
@@ -79,8 +80,10 @@ export class BroadcastScore {
     const novelty = NOVELTY[Math.min(airedBefore, NOVELTY.length - 1)]
 
     const chainBonus = 1 + CHAIN_BONUS_PER_DEPTH * (event.depth - 1)
+    const isMinor = event.intensity === 1 && !event.fromBurst
     const points =
       INTENSITY_POINTS[event.intensity] *
+      (isMinor ? MINOR_EVENT_FACTOR : 1) *
       novelty *
       chainBonus *
       PRESENCE_MULTIPLIER[sourcePresence]

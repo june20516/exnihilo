@@ -117,7 +117,7 @@ export function ActorInfoCard({ actor, performer, nameOf }: ActorInfoCardProps) 
               )}
             </span>
             {actor.directivesLeft === 0 && (
-              <span className="rounded bg-red-700 px-1 text-[10px] font-bold text-white">다음 지시에 이탈</span>
+              <span className="rounded bg-red-700 px-1 text-[10px] font-bold text-white">이탈 직전</span>
             )}
           </div>
         )}

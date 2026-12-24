@@ -36,6 +36,8 @@ import {
   type TrackMark,
 } from './actorFigure'
 import { studioBackdropUrls } from './backdropArt'
+import { CUE_LABEL_SECONDS, drawChainMarks, type ChainAnchors } from './chainMarks'
+import type { ChainShow } from './chainShow'
 import { COLORS } from './colors'
 import {
   cameraFanFloorPoints,
@@ -142,6 +144,16 @@ const ANGER_ARROW_HEAD = 8
 const ANGER_MARK_RADIUS = 6
 const PHENOMENON_HIT_RADIUS_PX = 14
 
+// 내가 일으킨 연쇄
+const CUE_LABEL_FONT_SIZE = 24
+const CUE_LABEL_RISE_PX = 18
+const CHAIN_RING_GAP = 8
+/** 이 너비보다 좁은 스튜디오에서는 연쇄 표시를 비율대로 줄인다 */
+const CHAIN_FULL_SIZE_WIDTH = 480
+/** 화면에 몸이 없는 대상의 고리 반지름 */
+const CHAIN_FALLBACK_RADIUS = 30
+const AUDIENCE_ID = 'audience'
+
 // 개입·자동 슬로모션
 const INTERVENTION_SATURATION = -0.75
 const AUTO_SATURATION = -0.35
@@ -190,6 +202,18 @@ export class StudioRenderer {
   private readonly overlays = new Container()
   private readonly overlayMarks = new Graphics()
   private readonly vignette = new Graphics()
+  /** 내 연쇄. 슬로모션에서도 또렷하게 채도 필터와 비네트 밖에 둔다 */
+  private readonly chainMarks = new Graphics()
+  private readonly cueLabel = new Text({
+    text: 'PD 큐!',
+    style: {
+      fill: COLORS.chainGold,
+      fontSize: CUE_LABEL_FONT_SIZE,
+      fontWeight: '900',
+      fontFamily: FONT_FAMILY,
+      stroke: { color: COLORS.badgeDisc, width: 5 },
+    },
+  })
   private readonly interventionFilter = new ColorMatrixFilter()
   private readonly autoFilter = new ColorMatrixFilter()
   /** 레이어마다 지금 걸어 둔 채도 필터. 같으면 다시 걸지 않는다 */
@@ -206,6 +230,7 @@ export class StudioRenderer {
   /** 마지막 draw에서 그린 카메라 표시의 캔버스 논리 좌표 */
   private cameraMarks = new Map<string, Point>()
   private aimPreview: AimPreview | null = null
+  private chainShow: ChainShow | null = null
   /** 초점을 둔 출연자. null이 아니면 다른 출연자를 흐리게 그린다 */
   private focusActorId: string | null = null
   private destroyed = false
@@ -300,6 +325,11 @@ export class StudioRenderer {
     return { width: this.logicalWidth, height: this.logicalHeight }
   }
 
+  /** 다음 draw부터 그릴 내 연쇄를 정한다. null이면 지운다. */
+  setChainShow(show: ChainShow | null): void {
+    this.chainShow = show
+  }
+
   draw(view: BroadcastView, mode: StudioMode): void {
     if (this.destroyed) return
     this.lastView = view
@@ -308,6 +338,7 @@ export class StudioRenderer {
     this.drawActors(view)
     this.drawStaff(view.staff)
     this.drawPhenomenonMarks(view)
+    this.drawChain(view)
     this.applyMode(mode)
     // 출연자 그림은 처음 보일 때 만들어지므로 레이어 목록은 매 draw 다시 본다
     this.applySaturation()
@@ -416,7 +447,8 @@ export class StudioRenderer {
       this.bodies,
       this.overlays,
     )
-    this.app.stage.addChild(this.world, this.vignette)
+    this.cueLabel.anchor.set(0.5, 1)
+    this.app.stage.addChild(this.world, this.vignette, this.chainMarks, this.cueLabel)
     // 2단계 배지의 깜박임은 방송 속도와 관계없이 실제 시간으로 돈다(spec 4.1).
     this.app.ticker.add(() => {
       const now = performance.now()
@@ -853,6 +885,40 @@ export class StudioRenderer {
         this.drawAngerMark(marks, item, actors, fade)
       }
     }
+  }
+
+  private drawChain(view: BroadcastView): void {
+    const marks = this.chainMarks.clear()
+    const show = this.chainShow
+    this.cueLabel.visible = false
+    if (show === null) return
+    const markScale = Math.min(1, this.logicalWidth / CHAIN_FULL_SIZE_WIDTH)
+    const anchors: ChainAnchors = {
+      markScale,
+      positionOf: (id) => this.entityAnchor(view, id),
+      ringRadius: (actorId) => {
+        const half = this.actorHalfSize(actorId)
+        return half === null ? CHAIN_FALLBACK_RADIUS : half.halfHeight + CHAIN_RING_GAP * markScale
+      },
+    }
+    drawChainMarks(marks, show, anchors)
+    const cued = anchors.positionOf(show.cueActorId)
+    if (cued === null || show.cueAge >= CUE_LABEL_SECONDS) return
+    const progress = show.cueAge / CUE_LABEL_SECONDS
+    this.cueLabel.scale.set(markScale)
+    const top = cued.y - anchors.ringRadius(show.cueActorId) - CUE_LABEL_RISE_PX * markScale * progress
+    this.cueLabel.position.set(cued.x, Math.max(this.cueLabel.height, top))
+    this.cueLabel.visible = true
+  }
+
+  /** 출연자·장비·관객석의 화면 자리. 화면에 없으면 null */
+  private entityAnchor(view: BroadcastView, id: string): Point | null {
+    if (id === AUDIENCE_ID) {
+      const { minX, maxX, minZ, maxZ } = this.show.audienceZone
+      return this.project({ x: (minX + maxX) / 2, y: 0, z: (minZ + maxZ) / 2 })
+    }
+    const piece = view.equipment.find((candidate) => candidate.id === id)
+    return piece === undefined ? this.anchorOf('actor', id) : this.project(piece)
   }
 
   /** 출처에서 대상 쪽으로 향하는 짧은 화살표. 대상이 없으면 출처에 작은 분노 표시만 둔다. */

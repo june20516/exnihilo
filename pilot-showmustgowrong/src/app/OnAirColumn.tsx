@@ -1,17 +1,37 @@
-import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent, ReactNode, Ref } from 'react'
 import type { CameraDef, PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastView } from '@/sim/engine'
 import type { CameraAimMode } from '@/sim/engineTypes'
-import { CameraFeedCanvas } from './CameraFeedCanvas'
+import type { Caption } from '@/script/scriptRunner'
+import { CameraFeedCanvas, type FeedHandle } from './CameraFeedCanvas'
+import { CaptionBand } from './CaptionBand'
+import { PERSON_KEYS } from './hotkeys'
+import { KeyCap } from './KeyCap'
 import { SWITCHER_KEYS, cameraName } from './labels'
+
+/** 송출 화면의 출연자를 스튜디오처럼 조작하기 위한 DOM 연결(정적 렌더 테스트에서는 없다) */
+export interface MonitorBindings {
+  ref: Ref<HTMLElement>
+  feedRef: Ref<FeedHandle>
+  onClick(event: MouseEvent<HTMLElement>): void
+  onMouseMove(event: MouseEvent<HTMLElement>): void
+  onMouseLeave(): void
+}
 
 interface OnAirColumnProps {
   view: BroadcastView
   show: ShowDef
+  /** 송출 화면에 띄울 대본 자막 */
+  caption: Caption | null
   performers: ReadonlyMap<string, PerformerDef>
+  /** 사람 단축키가 붙는 차례 */
+  hotkeyIds: readonly string[]
   onSwitch(cameraId: string): void
   /** 추적 카메라 화면을 누르면 스튜디오의 출연자에게 끌어 대상을 바꾸기 시작한다. 없으면 끌 수 없다. */
   onAimDragStart?(cameraId: string, event: PointerEvent<HTMLElement>): void
+  monitor?: MonitorBindings
+  /** 출연자 정보 카드가 송출 화면에 떠 있는가. 나머지를 흐리게 하는 덮개 위로 올린다 */
+  monitorRaised?: boolean
   /** 맨 아래 개입·광고 버튼 */
   actions: ReactNode
   /** 미리보기 3칸 방향. 오른쪽 칸이 넓으면(기본 배치) 가로, 260px로 좁으면 세로 */
@@ -46,6 +66,34 @@ function trackingTarget(
   return note === null ? target : `${target} · ${note}`
 }
 
+/** 무대에 있는 출연자마다 클로즈업 대상으로 고르는 키 */
+function CloseUpKeys({ view, performers, hotkeyIds }: Pick<OnAirColumnProps, 'view' | 'performers' | 'hotkeyIds'>) {
+  const present = view.actors.filter((actor) => !actor.walkedOut && !actor.departed)
+  return (
+    <span data-testid="closeup-keys">
+      클로즈업 대상{' '}
+      {present.map(({ id }) => (
+        <span key={id} className="mr-1.5 inline-block font-bold" style={{ color: performers.get(id)?.color }}>
+          <KeyCap>{PERSON_KEYS[hotkeyIds.indexOf(id)]}</KeyCap> {performers.get(id)?.shortName}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** 큐시트에서 건 조건부 지시와 발동 여부 한 줄 */
+function StandingOrderLine({ order }: { order: NonNullable<BroadcastView['standingOrder']> }) {
+  return (
+    <span
+      data-testid="standing-order"
+      data-fired={order.fired}
+      className={`block font-bold break-keep ${order.fired ? 'text-slate-500' : 'text-amber-300'}`}
+    >
+      조건부 지시 · {order.fired ? '발동함' : '대기 중'} · {order.label}
+    </span>
+  )
+}
+
 /**
  * 송출 쪽 칸들(spec 2절): ON AIR 모니터, 카메라 3대의 미리보기 칸(누르면 그 카메라로 전환), 조작 안내,
  * 개입·광고 버튼. 각 칸은 BroadcastStage grid의 영역(monitor, slots, help, actions)에 놓이고, 배치가
@@ -55,9 +103,13 @@ function trackingTarget(
 export function OnAirColumn({
   view,
   show,
+  caption,
   performers,
+  hotkeyIds,
   onSwitch,
   onAimDragStart,
+  monitor,
+  monitorRaised = false,
   actions,
   previews,
   monitorFills,
@@ -77,9 +129,14 @@ export function OnAirColumn({
         data-testid="program-monitor"
         data-on-air="true"
         aria-label="송출 중인 카메라"
+        ref={monitor?.ref}
         onPointerDown={aimHandler(onAir)}
-        style={{ gridArea: 'monitor', ...dimStyle }}
-        className="flex min-h-0 min-w-0 flex-col gap-1.5 rounded-xl border-2 border-red-500 bg-slate-900 p-2 text-left shadow-[0_0_14px_rgba(239,68,68,0.35)]"
+        onClick={monitor?.onClick}
+        onMouseMove={monitor?.onMouseMove}
+        onMouseLeave={monitor?.onMouseLeave}
+        // 크게 볼 때는 개입 중에도 여기서 사람을 고르므로 흐리지 않는다
+        style={{ gridArea: 'monitor', ...(monitorFills ? undefined : dimStyle) }}
+        className={`${monitorRaised ? 'relative z-[13]' : ''} flex min-h-0 min-w-0 flex-col gap-1.5 rounded-xl border-2 border-red-500 bg-slate-900 p-2 text-left shadow-[0_0_14px_rgba(239,68,68,0.35)]`}
       >
         <span className="flex items-center justify-between gap-2">
           <span
@@ -96,7 +153,7 @@ export function OnAirColumn({
           </span>
         </span>
         <span
-          className={`block w-full overflow-hidden rounded-md border border-slate-700 ${
+          className={`@container relative block w-full overflow-hidden rounded-md border border-slate-700 ${
             monitorFills ? 'min-h-0 flex-1' : 'aspect-video'
           }`}
         >
@@ -105,7 +162,10 @@ export function OnAirColumn({
             camera={onAir}
             audienceZone={show.audienceZone}
             performers={performers}
+            crt={monitorFills}
+            ref={monitor?.feedRef}
           />
+          <CaptionBand caption={caption} performers={performers} />
         </span>
       </section>
       <div
@@ -152,9 +212,7 @@ export function OnAirColumn({
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex items-center gap-1 px-0.5 text-[11px] font-bold text-slate-200">
-                  <kbd className="rounded bg-slate-950 px-1 text-[10px] text-slate-400">
-                    {SWITCHER_KEYS[index]}
-                  </kbd>
+                  <KeyCap>{SWITCHER_KEYS[index]}</KeyCap>
                   <span className="truncate">{camera.label}</span>
                 </span>
                 {isOnAir && (
@@ -180,13 +238,12 @@ export function OnAirColumn({
         style={{ gridArea: 'help', ...dimStyle }}
         className="min-h-0 self-end overflow-hidden rounded-lg bg-slate-900/60 px-2 py-1.5 text-[11px] leading-4 text-slate-400"
       >
-        아래 카메라 칸을 누르거나 1·2·3: 카메라 전환(칸 자리는 고정)
+        {view.standingOrder !== null && <StandingOrderLine order={view.standingOrder} />}
+        <CloseUpKeys view={view} performers={performers} hotkeyIds={hotkeyIds} />
         <br />
-        클로즈업 카메라(노란 고리)나 화면을 출연자에게 끌기: 대상 바꾸기(공짜)
+        1·2·3: 내보낼 카메라. 클로즈업 카메라나 화면을 출연자에게 끌어도 대상이 바뀝니다
         <br />
-        출연자·스태프 클릭: 성향과 스탯 보기
-        <br />
-        Space: 개입(슬로모션 속 지시)
+        출연자·스태프: 올려 두면 정보, 클릭하면 바로 개입(Space: 대상 없이 개입)
       </p>
       <div style={{ gridArea: 'actions' }}>{actions}</div>
     </>

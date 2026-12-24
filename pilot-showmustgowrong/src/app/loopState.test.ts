@@ -1,6 +1,8 @@
 import {
   AD_BREAK_REAL_SECONDS,
   AUTO_SLOWMO_REAL_SECONDS,
+  CHAIN_SPEED,
+  INTERVENTION_SPEED,
   INTERVENTION_REAL_SECONDS,
   MAX_STEPS_PER_FRAME,
   STEP_SECONDS,
@@ -16,7 +18,7 @@ import type {
   BroadcastView,
   Phase,
 } from '@/sim/engineTypes'
-import { BroadcastLoop, type LoopBroadcast } from './loopState'
+import { BroadcastLoop, type LoopBroadcast, type LoopViewFields } from './loopState'
 
 const FRAME = STEP_SECONDS
 
@@ -30,6 +32,7 @@ function actor(id: string, overrides: Partial<ActorView> = {}): ActorView {
     up: { x: 0, y: 1, z: 0 },
     pose: 'idle',
     onAir: false,
+    seat: null,
     walkedOut: false,
     departed: false,
     directivesLeft: 3,
@@ -43,11 +46,12 @@ function actor(id: string, overrides: Partial<ActorView> = {}): ActorView {
 }
 
 /** 스텝마다 받은 입력을 기록하는 가짜 방송. ad 입력을 받으면 광고 phase로 바뀐다(Ruling 4). */
-type FakeView = Pick<BroadcastView, 'phase' | 'autoSlowmo' | 'actors'>
+type FakeView = LoopViewFields & Pick<BroadcastView, 'actors'>
 
 class FakeBroadcast implements LoopBroadcast<FakeView> {
   phase: Phase = 'live'
   autoSlowmo: AutoSlowmo | null = null
+  myChain: LoopViewFields['myChain'] = null
   actors: ActorView[] = [actor('rex'), actor('priya')]
   readonly steps: BroadcastInput[][] = []
   resumeCount = 0
@@ -74,7 +78,8 @@ class FakeBroadcast implements LoopBroadcast<FakeView> {
   }
 
   view(): FakeView {
-    return { phase: this.phase, autoSlowmo: this.autoSlowmo, actors: this.actors.map((a) => ({ ...a })) }
+    return { phase: this.phase, autoSlowmo: this.autoSlowmo,
+      myChain: this.myChain, actors: this.actors.map((a) => ({ ...a })) }
   }
 }
 
@@ -135,7 +140,7 @@ describe('BroadcastLoop 입력', () => {
     loop.send(SWITCH)
     loop.frame(FRAME)
     expect(broadcast.steps).toHaveLength(0)
-    runFrames(loop, 5)
+    runFrames(loop, Math.ceil(1 / INTERVENTION_SPEED))
     expect(broadcast.steps[0]).toEqual([SWITCH])
   })
 })
@@ -150,8 +155,8 @@ describe('BroadcastLoop 개입', () => {
       interventionSecondsLeft: INTERVENTION_REAL_SECONDS,
     })
     runSeconds(loop, 1)
-    // 0.2배속이면 실제 1초에 12스텝
-    expect(broadcast.steps).toHaveLength(12)
+    // 실제 1초면 60프레임이다
+    expect(broadcast.steps).toHaveLength(Math.round(60 * INTERVENTION_SPEED))
     expect(loop.snapshot().interventionSecondsLeft).toBeCloseTo(INTERVENTION_REAL_SECONDS - 1, 5)
   })
 
@@ -268,6 +273,39 @@ describe('BroadcastLoop 입력 재검증과 실제 엔진', () => {
   })
 })
 
+describe('BroadcastLoop 내 연쇄', () => {
+  const spreading = { state: 'running', links: ['rex', 'okafor'] } as const
+
+  it('내 연쇄가 번지는 동안 CHAIN_SPEED로 돌고 끝나면 정상 속도로 돌아온다', () => {
+    const { broadcast, loop } = setup()
+    broadcast.myChain = spreading
+    loop.frame(FRAME)
+    expect(loop.snapshot().slowmo).toBe('chain')
+    const before = broadcast.steps.length
+    runSeconds(loop, 1)
+    expect(broadcast.steps.length - before).toBe(Math.round(60 * CHAIN_SPEED))
+
+    broadcast.myChain = { ...spreading, state: 'scored' }
+    runSeconds(loop, 0.1)
+    expect(loop.snapshot().slowmo).toBe('none')
+  })
+
+  it('아직 아무에게도 번지지 않았으면 느려지지 않는다', () => {
+    const { broadcast, loop } = setup()
+    broadcast.myChain = { state: 'running', links: ['rex'] }
+    loop.frame(FRAME)
+    expect(loop.snapshot().slowmo).toBe('none')
+  })
+
+  it('번지는 중에 개입을 열면 개입 속도가 앞선다', () => {
+    const { broadcast, loop } = setup()
+    broadcast.myChain = spreading
+    loop.frame(FRAME)
+    loop.openIntervention()
+    expect(loop.snapshot().slowmo).toBe('intervention')
+  })
+})
+
 describe('BroadcastLoop 자동 슬로모션', () => {
   it('새 계기(autoSlowmo.step 변화)에만 AUTO_SLOWMO_REAL_SECONDS 동안 느려진다', () => {
     const { broadcast, loop } = setup()
@@ -289,7 +327,7 @@ describe('BroadcastLoop 자동 슬로모션', () => {
     loop.frame(FRAME)
     const before = broadcast.steps.length
     runSeconds(loop, 1)
-    expect(broadcast.steps.length - before).toBe(12)
+    expect(broadcast.steps.length - before).toBe(Math.round(60 * INTERVENTION_SPEED))
   })
 
   it('개입을 열면 표시는 개입이 앞선다', () => {
@@ -392,5 +430,26 @@ describe('BroadcastLoop 종료', () => {
     loop.openIntervention()
     expect(loop.snapshot().interventionOpen).toBe(false)
     expect(broadcast.steps).toHaveLength(0)
+  })
+})
+
+describe('스텝 알림', () => {
+  it('onStep은 실제로 돈 스텝마다 한 번 불리고 광고 중에는 불리지 않는다', () => {
+    const broadcast = new FakeBroadcast()
+    let calls = 0
+    const loop = new BroadcastLoop(broadcast, () => {
+      calls += 1
+    })
+    for (let i = 0; i < 10; i++) loop.frame(FRAME)
+    expect(broadcast.steps.length).toBeGreaterThan(0)
+    expect(calls).toBe(broadcast.steps.length)
+
+    loop.confirmAd(['reset', 'relief'])
+    for (let i = 0; i < 3; i++) loop.frame(FRAME)
+    expect(loop.snapshot().adBreak).toBe(true)
+    const beforeAd = calls
+    expect(beforeAd).toBe(broadcast.steps.length)
+    for (let i = 0; i < 10; i++) loop.frame(FRAME)
+    expect(calls).toBe(beforeAd)
   })
 })

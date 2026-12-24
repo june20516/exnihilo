@@ -1,6 +1,7 @@
 import { BROADCAST_STEPS } from '@/content/balance'
 import type { PerformerDef, ShowDef } from '@/content/types'
-import type { ChainLine } from '@/sim/engineTypes'
+import type { ChainLine, MyChainView } from '@/sim/engineTypes'
+import { chainPath, formatGain } from './chainText'
 import { GAUGE_LABELS, formatShowClock, formatShowEnd, formatViewers } from './labels'
 import { performerPalette } from './performerPalette'
 import { TrendChart } from './TrendChart'
@@ -46,6 +47,7 @@ export function ResultScreen({ result, trend, show, performers, onRestart }: Res
           )}
         </header>
         <RootCard rootLine={summary.rootLine} show={show} />
+        <BestChainCard chain={summary.bestChain} />
         <dl data-testid="result-stats" className="grid grid-cols-4 gap-3">
           <Stat label="최고 시청자" value={formatViewers(summary.peakViewers)} />
           <Stat label="평균 시청자" value={formatViewers(summary.averageViewers)} />
@@ -106,6 +108,28 @@ function RootCard({ rootLine, show }: { rootLine: BroadcastResult['summary']['ro
       >
         {`${formatShowClock(rootLine.step, show)} ${rootLine.text}`}
       </p>
+    </section>
+  )
+}
+
+/** 시청자를 가장 많이 늘린 내 연쇄. 방송 중의 연쇄 글자와 같은 금색이다 */
+function BestChainCard({ chain }: { chain: MyChainView | null }) {
+  return (
+    <section
+      data-testid="result-best-chain"
+      className="flex items-baseline gap-3 whitespace-nowrap rounded-xl border-2 border-amber-300/60 bg-amber-300/10 px-4 py-2"
+    >
+      <span className="text-sm font-bold text-amber-200">오늘 가장 컸던 내 연쇄</span>
+      {chain === null ? (
+        <span className="text-base text-slate-400">없음</span>
+      ) : (
+        <>
+          <span className="min-w-0 truncate text-lg font-bold">{chainPath(chain.links)}</span>
+          <span className="ml-auto text-2xl font-black text-amber-300">
+            {chain.links.length}연쇄 {formatGain(chain.viewers)}
+          </span>
+        </>
+      )}
     </section>
   )
 }

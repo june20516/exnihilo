@@ -4,7 +4,9 @@ import {
   AUDIENCE_NOISE_INTENSITY,
   AUDIENCE_NOISE_SECONDS,
   BROADCAST_STEPS,
+  CHAIN_SETTLE_BODY_SECONDS,
   CORNER_STEPS,
+  FALLEN_MAX_RISE_SPEED,
   HABIT_REST_AFTER_ACTION_BODY_SECONDS,
   LEAP_VERTICAL_RATIO,
   LIGHT_DARKNESS_INTENSITY,
@@ -22,6 +24,7 @@ import {
   TAKEOVER_BODY_SECONDS,
   TOLERANCE_COUNT,
   VIEW_LOG_LINES,
+  VIEWERS_PER_POINT,
   VIEWERS_START,
   WALK_ARRIVE_RADIUS,
   WALK_MAX_SECONDS,
@@ -34,7 +37,9 @@ import { GAUGE_KINDS } from '@/content/types'
 import type {
   ActionDef,
   CameraDef,
+  DirectiveEffect,
   EmitDef,
+  EmotionId,
   EquipmentDef,
   GaugeKind,
   Intensity,
@@ -44,19 +49,36 @@ import type {
   ReactionDef,
   StaffDef,
   StaffDirectiveDef,
+  Seat,
 } from '@/content/types'
+import { ownOpener } from '@/content/cornerSummary'
+import { seatOf, takeSeat } from '@/content/seats'
 import { tuned } from '@/content/tuning'
-import { validateShow } from '@/content/validate'
+import { validateShow, validateStandingOrder } from '@/content/validate'
 import { createRng, nextFloat, type RngState } from '@/kit/rng'
 import { BroadcastScore, inFrame, viewersTrendOf } from './broadcast'
 import { CameraRig, type DirectedAim } from './cameraRig'
 import { Cast, STANDING_Y, type CastMember } from './cast'
 import { describeEvent, describeRootEvent, entityName, withObject, withSubject } from './describe'
-import { Director, type AdEffect } from './director'
-import { StudioLife, type BurstRecord, type LifeMember, type StageRecord } from './life'
-import { eventNoun } from './narration'
+import { Director, type AdEffect, type ExecutedDirective } from './director'
+import {
+  StudioLife,
+  type BurstOutput,
+  type BurstRecord,
+  type BurstSizeShift,
+  type LifeMember,
+  type StageRecord,
+} from './life'
+import { MyChains, type MyChain } from './myChains'
+import { eventNoun, fillTemplate } from './narration'
 import { LifeActions, type ActionOptions, type ActionResult, type LineInput } from './lifeActions'
-import { EventLog, isStir, type Perceiver, type PhenomenonEvent } from './phenomena'
+import {
+  EventLog,
+  isStir,
+  type EmitInput,
+  type Perceiver,
+  type PhenomenonEvent,
+} from './phenomena'
 import { PhysicsWorld, initPhysics, type Contact } from './physics'
 import {
   ShowValidationError,
@@ -70,9 +92,11 @@ import {
   type EquipmentView,
   type InputRecord,
   type LogLine,
+  type MyChainView,
   type Phase,
   type RecentPhenomenon,
   type StaffView,
+  type StepReport,
   type TakeoverView,
 } from './engineTypes'
 import { updateGaze } from './gaze'
@@ -87,6 +111,7 @@ import {
   type Involvement,
   type InvolvementMap,
 } from './takeover'
+import { StandingOrderWatch } from './standingOrder'
 import { NO_TARGET, StageLocator, type Emitter, type Target } from './targeting'
 import { type FloorPoint, floorDistance, type Vec3, yawBetween } from './vec'
 
@@ -106,6 +131,7 @@ function secondsToSteps(seconds: number): number {
 
 const AUDIENCE_NOISE_STEPS = secondsToSteps(AUDIENCE_NOISE_SECONDS)
 const MOTION_CAUSE_STEPS = secondsToSteps(MOTION_CAUSE_SECONDS)
+const CHAIN_SETTLE_STEPS = secondsToSteps(CHAIN_SETTLE_BODY_SECONDS)
 const POSE_HOLD_STEPS = secondsToSteps(POSE_HOLD_SECONDS)
 const WALK_MAX_STEPS = secondsToSteps(WALK_MAX_SECONDS)
 /** 버릇 이모트가 머리 위에 떠 있는 스텝 수(EMOTE_BODY_SECONDS x 초당 스텝). 조정값을 매번 읽는다. */
@@ -136,6 +162,13 @@ const AUDIENCE_REACTIONS: ReactionDef[] = [
 
 function cloneInput(input: BroadcastInput): BroadcastInput {
   return input.type === 'ad' ? { type: 'ad', effects: [...input.effects] } : { ...input }
+}
+
+/** 몸이 지금 움직이는 까닭. 충돌이 이것을 물려받는다 */
+interface Motion {
+  cause: PhenomenonEvent | null
+  fromBurst: boolean
+  chainId?: number
 }
 
 type StrongEvent = PhenomenonEvent & { intensity: Intensity }
@@ -180,6 +213,7 @@ export class Broadcast {
   private readonly life: StudioLife
   private readonly lifeActions: LifeActions
   private readonly log = new EventLog()
+  private readonly myChains = new MyChains(CHAIN_SETTLE_STEPS)
   private readonly cooldowns = new CooldownTable()
   private readonly cameras = new Map<string, CameraDef>()
   private readonly rig: CameraRig
@@ -193,6 +227,10 @@ export class Broadcast {
   /** 출연자(라인업·벤치) id. 연쇄 줄의 주인공이 출연자인지 가른다. */
   private readonly performerIds = new Set<string>()
 
+  private readonly standingOrder: StandingOrderWatch | null
+  /** 직전 스텝까지 넘어져 있던 출연자 id */
+  private readonly fallenIds = new Set<string>()
+
   private rng: RngState
   private stepCount = 0
   /** cameraSubjects 캐시. step()이 시작될 때 비운다. */
@@ -200,6 +238,8 @@ export class Broadcast {
   private currentPhase: Phase = 'live'
   /** 시작한 코너 수. 코너 경계 스텝이 광고 스텝이면 재개 뒤 첫 스텝에 시작한다(Ruling 36). */
   private cornersStarted = 0
+  /** 코너 시작 행동이 직접 낸 사건 id */
+  private readonly cornerEventIds: number[] = []
   private onAirCameraId: string
   /** 직전 스텝에 생겨 이번 스텝에 판정할 이벤트 */
   private pendingEvents: PhenomenonEvent[] = []
@@ -234,6 +274,7 @@ export class Broadcast {
   private constructor(setup: BroadcastSetup, physics: PhysicsWorld) {
     this.setup = setup
     this.physics = physics
+    this.standingOrder = setup.standingOrder === undefined ? null : new StandingOrderWatch(setup.standingOrder)
     this.silenceThresholds = INTENSITIES.map((intensity) => ({
       intensity,
       steps: showSecondsToSteps(SILENCE_SHOW_SECONDS[intensity], setup.show),
@@ -293,7 +334,8 @@ export class Broadcast {
     })
     // 클로즈업이 시작 대상을 보게 한 뒤 처음부터 화면에 있던 출연자를 다시 센다.
     const starters = this.cast.active().map((member) => member.def)
-    this.rig.startTracking(starters, setup.show.corners[0].startTag)
+    const { start } = setup.show.corners[0]
+    this.rig.startTracking(starters, start.by === 'performer' ? start.tag : null)
     this.updateCameraRig()
     for (const member of this.cast.active()) {
       member.wasOnAir = this.isOnAir(this.cast.position(member))
@@ -308,6 +350,7 @@ export class Broadcast {
       setup.staff,
       setup.equipment,
     )
+    if (setup.standingOrder !== undefined) errors.push(...validateStandingOrder(setup.standingOrder, setup.show))
     if (errors.length > 0) throw new ShowValidationError(errors)
     if (setup.performers.length > setup.show.homeSpots.length) {
       throw new Error(
@@ -379,8 +422,11 @@ export class Broadcast {
     this.updateAudienceNoise()
     // 6. 송출 판정과 점수
     const aired = this.scoreAiredEvents()
+    this.myChains.settle(this.stepCount)
     // 7. 정적
     this.updateSilence(aired)
+    // 7-1. 조건부 지시(시작 행동, 물리, 반응, 정적까지 이번 스텝의 일을 모두 본다)
+    this.checkStandingOrder()
     // 8. 초 단위 집계
     if ((this.stepCount + 1) % STEPS_PER_SECOND === 0) this.score.tickSecond(this.silenceLevel())
 
@@ -409,6 +455,21 @@ export class Broadcast {
     this.currentPhase = this.stepCount >= BROADCAST_STEPS ? 'ended' : 'live'
   }
 
+  /** 방금 끝낸 스텝의 보고. 상태를 바꾸지 않는다. */
+  stepReport(): StepReport {
+    // 광고로 멈춘 스텝의 사건은 아직 다음 스텝으로 넘어가지 않았다
+    const events = this.currentPhase === 'adBreak' ? this.currentEvents : this.pendingEvents
+    return {
+      step: this.stepCount,
+      phase: this.currentPhase,
+      cornerIndex: this.cornerIndex(),
+      events: events.map((event) => ({ ...event })),
+      cornerEventIds: [...this.cornerEventIds],
+      silenceLevel: this.silenceLevel(),
+      seatIds: this.seatIds(),
+    }
+  }
+
   view(): BroadcastView {
     const rating = this.setup.show.rating
     return {
@@ -432,9 +493,14 @@ export class Broadcast {
       haltedBy: this.score.haltedBy,
       log: this.lines.slice(-VIEW_LOG_LINES).map((line) => ({ ...line })),
       autoSlowmo: this.autoSlowmo === null ? null : { ...this.autoSlowmo },
+      myChain: this.chainView(this.myChains.current()),
       adsLeft: this.director.adsLeft,
       benchLeft: this.benchQueue.length,
       fatigue: this.director.fatigue,
+      standingOrder:
+        this.standingOrder === null
+          ? null
+          : { label: this.standingOrder.def.label, fired: this.standingOrder.fired },
     }
   }
 
@@ -466,9 +532,24 @@ export class Broadcast {
       .map((event) => ({
         actorId: this.performerActorId(event),
         step: event.step,
-        text: this.describe(event),
+        text: this.burstLineText(event) ?? this.describe(event),
         depth: event.depth,
       }))
+  }
+
+  /** 터짐이 낸 사건이면 그 터짐 줄의 문장. 터짐은 사건을 여러 개 내도 줄은 하나다. */
+  private burstLineText(event: PhenomenonEvent): string | null {
+    const line = this.lines.find(
+      (candidate) =>
+        candidate.kind === 'incident' &&
+        candidate.emotion !== null &&
+        candidate.actorId === event.sourceId &&
+        candidate.eventId !== null &&
+        candidate.lastEventId !== null &&
+        candidate.eventId <= event.id &&
+        event.id <= candidate.lastEventId,
+    )
+    return line?.text ?? null
   }
 
   summary(): BroadcastSummary {
@@ -479,6 +560,19 @@ export class Broadcast {
       eventCount: this.log.since(0).filter(isStrong).length,
       maxChainDepth: this.deepestEvent?.depth ?? 0,
       rootLine: this.rootLine(),
+      bestChain: this.chainView(this.myChains.best()),
+    }
+  }
+
+  private chainView(chain: MyChain | null): MyChainView | null {
+    if (chain === null) return null
+    return {
+      id: chain.id,
+      cue: { ...chain.cue },
+      state: chain.state,
+      links: chain.links.map((link) => ({ ...link, name: entityName(link.sourceId, this.names) })),
+      viewers: chain.viewers,
+      shift: chain.shift === null ? null : { ...chain.shift },
     }
   }
 
@@ -542,13 +636,75 @@ export class Broadcast {
     const [outcome, rng] = this.director.directPerformer(actorId, directiveId, this.rng)
     this.rng = rng
     if (outcome.kind === 'walkout') {
-      this.walkOut(member)
+      this.walkOut(member, this.myChains.cue(actorId, this.stepCount))
       return
     }
-    this.life.addDirective(actorId, outcome.moodShifts, outcome.label, this.stepCount)
     const cause = this.takeoverCause(member)
+    const { effect } = outcome
+    if (effect.kind === 'release') {
+      this.releaseEmotion(member, effect.emotion, outcome.sizeShift, cause)
+      return
+    }
+    const chainId = this.myChains.cue(actorId, this.stepCount, cause?.chainId)
+    const moved = this.shiftEmotion(member, effect, outcome, chainId)
     const linePrefix = cause === null ? undefined : this.takeoverPrefix(member, cause)
-    this.executeAction(member, outcome.action, cause, { linePrefix })
+    const { events } = this.executeAction(member, effect.action, cause, { linePrefix, chainId })
+    // 모든 지시는 감정을 바꾸거나 로그 줄을 남긴다(emotion-control spec 5절)
+    const leftLine = events.length > 0 || effect.action.line !== undefined
+    if (moved || leftLine) return
+    this.myChains.fizzle(chainId)
+    this.lifeActions.hesitate(member.def.id, { cause, chainId })
+  }
+
+  /** 부추기기는 상대의, 달래기는 자기의 감정을 바꾼다. 부추길 상대가 무대에 없으면 행동만 남는다. */
+  private shiftEmotion(
+    member: CastMember,
+    effect: Exclude<DirectiveEffect, { kind: 'release' }>,
+    { amount, label }: ExecutedDirective,
+    chainId: number,
+  ): boolean {
+    const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
+    const targetId =
+      effect.kind === 'goad' ? this.locator.resolveTarget(effect.target, emitter, null).id : emitter.id
+    if (targetId === null) return false
+    const { emotion } = effect
+    const from = this.emotionValue(targetId, emotion)
+    const moved = this.life.addDirective(targetId, { emotion, amount }, label, this.stepCount)
+    if (!moved) return false
+    this.myChains.setShift(chainId, { actorId: targetId, emotion, from, to: this.emotionValue(targetId, emotion) })
+    if (effect.kind === 'goad') this.myChains.rememberGoad(chainId, targetId, emotion)
+    return true
+  }
+
+  private emotionValue(actorId: string, emotion: EmotionId): number {
+    return this.life.emotions(actorId).find(({ id }) => id === emotion)?.value ?? 0
+  }
+
+  /** 쌓인 감정을 지금 터뜨린다. 쌓인 것이 없으면 싱겁게 끝난다. */
+  private releaseEmotion(
+    member: CastMember,
+    emotion: EmotionId,
+    sizeShift: BurstSizeShift,
+    cause: PhenomenonEvent | null,
+  ): void {
+    const actorId = member.def.id
+    const output = this.life.release(actorId, emotion, sizeShift, this.stepCount)
+    if (output === null) {
+      // 헛친 지시는 앞 연쇄를 잇지 않는다. 이으면 머뭇거림까지 번진 것으로 센다
+      const chainId = this.myChains.cue(actorId, this.stepCount)
+      this.myChains.fizzle(chainId)
+      this.lifeActions.fizzle(actorId, { cause, chainId })
+      return
+    }
+    const earlierChainId = cause?.chainId ?? this.goadChainOf(output) ?? output.cause?.chainId
+    const chainId = this.myChains.cue(actorId, this.stepCount, earlierChainId)
+    this.lifeActions.release(output, { cause, chainId })
+  }
+
+  /** 이 터짐의 감정을 내가 부추겨 두었으면 그 연쇄 */
+  private goadChainOf({ actorId, emotion, top }: BurstOutput): number | undefined {
+    const goaded = top.some(({ source }) => source.type === 'directive')
+    return goaded ? this.myChains.goadedBy(actorId, emotion.id) : undefined
   }
 
   /** "<출처>의 <사고>에 이어 ". 자기 사고를 이으면 뒤 문장의 주어와 겹치므로 이름을 뺀다. */
@@ -635,6 +791,7 @@ export class Broadcast {
       }
     }
     this.log.breakChains()
+    for (const member of this.cast.present()) member.motionChainId = undefined
     this.involvement.clear()
     this.silentSteps = 0
     this.lullSteps = 0
@@ -681,7 +838,33 @@ export class Broadcast {
     const spot = this.setup.show.homeSpots.find(
       (candidate) => !taken.some((home) => home.x === candidate.x && home.z === candidate.z),
     )
-    this.addToStage(performer, spot ?? this.setup.show.benchSpot)
+    if (spot === undefined) {
+      this.addToStage(performer, this.setup.show.benchSpot)
+      return
+    }
+    const seated = this.inheritSeat(performer, spot)
+    this.director.updatePerformer(seated)
+    this.addToStage(seated, spot)
+  }
+
+  /** 그 자리에 섰던 사람이 이탈했으면 자리(역할과 지시)까지 물려받는다. */
+  private inheritSeat(performer: PerformerDef, spot: FloorPoint): PerformerDef {
+    const predecessor = this.cast
+      .all()
+      .findLast(({ walkedOut, home }) => walkedOut && home.x === spot.x && home.z === spot.z)
+    const seat = predecessor === undefined ? null : seatOf(predecessor.def)
+    if (seat === null || seatOf(performer) !== null || seat in this.seatIds()) return performer
+    return takeSeat(performer, seat)
+  }
+
+  /** 자리마다 지금 활동 중인 출연자. 비어 있는 자리는 없다. */
+  private seatIds(): Partial<Record<Seat, string>> {
+    const seatIds: Partial<Record<Seat, string>> = {}
+    for (const { def } of this.cast.active()) {
+      const seat = seatOf(def)
+      if (seat !== null) seatIds[seat] ??= def.id
+    }
+    return seatIds
   }
 
   private addToStage(performer: PerformerDef, home: FloorPoint): void {
@@ -693,7 +876,7 @@ export class Broadcast {
 
   // ── 이탈 ──────────────────────────────────────────────
 
-  private walkOut(member: CastMember): void {
+  private walkOut(member: CastMember, chainId: number): void {
     member.walkedOut = true
     member.walkoutStep = this.stepCount
     member.pose = 'angry'
@@ -705,6 +888,7 @@ export class Broadcast {
       kind: 'incident',
       depth: 1,
       eventId: null,
+      chainId,
       actorId: member.def.id,
       position,
     })
@@ -716,6 +900,7 @@ export class Broadcast {
         targetId: null,
         ...position,
         causeId: null,
+        chainId,
       })
     }
     this.walkTowardExit(member)
@@ -799,14 +984,53 @@ export class Broadcast {
     const corner = this.setup.show.corners[this.cornersStarted]
     if (corner === undefined) return
     this.cornersStarted += 1
-    for (const member of this.cast.active()) {
-      if (!member.def.tags.includes(corner.startTag)) continue
-      const reaction = member.def.reactions.find(
-        ({ trigger }) => trigger.kind === 'corner' && trigger.tag === corner.startTag,
-      )
-      if (reaction === undefined || !this.rollChance(reaction.chance)) continue
-      this.executeAction(member, reaction.action, null)
+    const { start } = corner
+    if (start.by === 'audience') {
+      const events = this.emitAll({ id: AUDIENCE_ID, position: this.locator.audiencePosition() }, start.emits, null)
+      this.cornerEventIds.push(...events.map(({ id }) => id))
+      return
     }
+    for (const member of this.cast.active()) {
+      if (!member.def.tags.includes(start.tag)) continue
+      const { events } = this.executeAction(member, ownOpener(member.def, start.tag)?.action ?? start.action, null)
+      this.cornerEventIds.push(...events.map(({ id }) => id))
+    }
+  }
+
+  /** 조건이 처음 맞으면 카메라를 바꾼다. 플레이어 입력이 아니므로 비용도 입력 기록도 없다(큐시트 spec 3.2). */
+  private checkStandingOrder(): void {
+    const falls = this.collectFalls()
+    if (this.standingOrder === null) return
+    const activeIds = this.cast.active().map((member) => member.def.id)
+    const fired = this.standingOrder.check({ events: this.currentEvents, falls, activeIds, performerIds: this.performerIds })
+    if (fired === null) return
+    const { cameraId, line } = this.standingOrder.def
+    const { targetId } = fired
+    if (targetId !== null) this.rig.setTarget(cameraId, targetId)
+    this.onAirCameraId = cameraId
+    this.addLine({
+      text: targetId === null ? line : fillTemplate(line, { target: this.names[targetId] }),
+      kind: 'staff',
+      depth: 1,
+      eventId: null,
+      actorId: targetId,
+      position: this.requireCamera(cameraId).position,
+    })
+  }
+
+  /** 이번 스텝에 넘어진 활동 출연자. 뛰어오르거나 날아가는 동안은 세지 않는다 */
+  private collectFalls(): string[] {
+    const falls: string[] = []
+    for (const member of this.cast.active()) {
+      const { id } = member.def
+      const { tumbling, grounded, velocity } = this.cast.placement(member)
+      const fallen = tumbling && grounded && velocity.y < FALLEN_MAX_RISE_SPEED
+      if (fallen && !this.fallenIds.has(id)) falls.push(id)
+      if (fallen) this.fallenIds.add(id)
+      // 구르다 잠깐 떠도 일어서기 전까지는 같은 넘어짐이다
+      else if (!tumbling) this.fallenIds.delete(id)
+    }
+    return falls
   }
 
   private stepPhysics(): void {
@@ -826,7 +1050,7 @@ export class Broadcast {
     const targetId = contact.b === 'floor' ? null : sourceId === contact.a ? contact.b : contact.a
     const position = this.locator.entityPosition(sourceId)
     if (position === undefined) throw new Error(`접촉한 물리 몸을 찾을 수 없습니다: ${sourceId}`)
-    const cause = this.motionCauseOf(sourceId)
+    const { cause, fromBurst, chainId } = this.motionOf(sourceId)
     const impact = this.emit({
       kind: 'impact',
       intensity: contact.intensity,
@@ -834,6 +1058,8 @@ export class Broadcast {
       targetId,
       ...position,
       causeId: cause?.id ?? null,
+      fromBurst,
+      chainId,
     })
     // 맞은 출연자는 이제 이 충격 때문에 움직인다(날아간 출연자가 다음 충돌의 원인을 잇는다).
     const hit = targetId === null ? undefined : this.cast.get(targetId)
@@ -1020,7 +1246,8 @@ export class Broadcast {
   private runLife(): void {
     const members = this.cast.active()
     const perceivers = members.map((member) => this.perceiverOf(member))
-    this.life.perceive(this.pendingEvents, perceivers, this.stepCount)
+    const gain = this.setup.show.corners[this.cornerIndex()].emotionGain
+    this.life.perceive(this.pendingEvents, perceivers, this.stepCount, gain)
     updateInvolvement(this.involvement, this.pendingEvents, perceivers)
     if (!this.life.isTickStep(this.stepCount)) return
     const outputs = this.life.tick({
@@ -1029,8 +1256,12 @@ export class Broadcast {
       silence: this.lullSteps >= this.silenceThresholds[0].steps,
       members: this.lifeMembers(members),
       lastLineStep: this.lastNewLineStep,
+      gain,
     })
-    for (const output of outputs) this.lifeActions.execute(output)
+    for (const output of outputs) {
+      const chained = output.type === 'burst' ? { ...output, chainId: this.goadChainOf(output) } : output
+      this.lifeActions.execute(chained)
+    }
   }
 
   private perceiverOf(member: CastMember): Perceiver {
@@ -1043,18 +1274,22 @@ export class Broadcast {
     const placed = active.map((member) => ({ member, position: this.cast.position(member) }))
     return placed
       .filter(({ member }) => this.life.has(member.def.id))
-      .map(({ member, position }) => ({
-        id: member.def.id,
-        ...position,
-        onAir: this.isOnAir(position),
-        resting: this.isResting(member),
-        nearTags: placed
-          .filter(
-            (other) =>
-              other.member !== member && floorDistance(other.position, position) <= NEAR_RADIUS,
-          )
-          .flatMap((other) => other.member.def.tags),
-      }))
+      .map(({ member, position }) => {
+        const onAir = this.isOnAir(position)
+        return {
+          id: member.def.id,
+          ...position,
+          onAir,
+          closeUp: onAir && this.rig.trackedActor(this.onAirCameraId) === member.def.id,
+          resting: this.isResting(member),
+          nearTags: placed
+            .filter(
+              (other) =>
+                other.member !== member && floorDistance(other.position, position) <= NEAR_RADIUS,
+            )
+            .flatMap((other) => other.member.def.tags),
+        }
+      })
   }
 
   /** 넘어짐·날아감·walk 이동 중이거나 마지막 행동 뒤 잠깐이면 버릇과 터짐을 미룬다(L5). */
@@ -1074,7 +1309,8 @@ export class Broadcast {
       (event): event is StrongEvent => isStrong(event) && this.isAired(event),
     )
     for (const event of aired) {
-      this.score.scoreEvent(event, this.presenceOf(event.sourceId), this.hitMultiplierOf(event))
+      const points = this.score.scoreEvent(event, this.presenceOf(event.sourceId), this.hitMultiplierOf(event))
+      this.myChains.recordAired(event, points * VIEWERS_PER_POINT)
     }
 
     for (const member of this.cast.present()) {
@@ -1179,11 +1415,11 @@ export class Broadcast {
     cause: PhenomenonEvent | null,
     options: ActionOptions = {},
   ): ActionResult {
-    const silent = options.silent ?? false
+    const { silent = false, fromBurst = false, chainId } = options
     let linePrefix = options.linePrefix ?? ''
     member.pose = action.pose
     member.poseStep = this.stepCount
-    this.setMotionCause(member, cause)
+    this.setMotionCause(member, cause, fromBurst, chainId)
     const emitter: Emitter = { id: member.def.id, position: this.cast.position(member) }
     if (action.line !== undefined && !silent) {
       this.addLine({
@@ -1193,6 +1429,7 @@ export class Broadcast {
         // 광고 전 원인이면 1부터 센다(Ruling 9)
         depth: this.log.linkedCauseDepth(cause?.id ?? null) + 1,
         eventId: null,
+        chainId: chainId ?? this.log.linkedChainId(cause?.id ?? null),
         actorId: member.def.id,
         position: emitter.position,
       })
@@ -1200,7 +1437,8 @@ export class Broadcast {
     }
     const moveTarget =
       action.move === undefined ? NO_TARGET : this.move(member, emitter, action.move, cause)
-    return { events: this.emitAll(emitter, action.emits, cause, silent, linePrefix), moveTarget }
+    const events = this.emitAll(emitter, action.emits, cause, { silent, linePrefix, fromBurst, chainId })
+    return { events, moveTarget }
   }
 
   /** 이동하고 이동 대상을 돌려준다(home 이동은 대상 없음). */
@@ -1256,8 +1494,7 @@ export class Broadcast {
     emitter: Emitter,
     emits: readonly EmitDef[],
     cause: PhenomenonEvent | null,
-    silent = false,
-    linePrefix = '',
+    { silent = false, linePrefix = '', fromBurst = false, chainId }: ActionOptions = {},
   ): PhenomenonEvent[] {
     // 접두는 줄을 남긴 첫 현상에만 붙는다(기척은 줄이 없다)
     let prefix = linePrefix
@@ -1274,6 +1511,8 @@ export class Broadcast {
           targetId: this.locator.resolveTarget(emit.target, emitter, cause).id,
           ...emitter.position,
           causeId: cause?.id ?? null,
+          fromBurst,
+          chainId,
         },
         silent,
         prefix,
@@ -1283,8 +1522,15 @@ export class Broadcast {
     })
   }
 
-  private setMotionCause(member: CastMember, cause: PhenomenonEvent | null): void {
+  private setMotionCause(
+    member: CastMember,
+    cause: PhenomenonEvent | null,
+    fromBurst = false,
+    chainId?: number,
+  ): void {
     member.motionCause = cause
+    member.motionChainId = chainId
+    member.motionFromBurst = fromBurst
     member.motionCauseStep = this.stepCount
   }
 
@@ -1292,25 +1538,27 @@ export class Broadcast {
    * 출연자의 움직임 원인은 받은 뒤 MOTION_CAUSE_SECONDS까지만 잇는다(Ruling 29). 한참 전 반응의
    * 원인이 나중 충돌에 붙어 연쇄 깊이를 부풀리지 않게 한다. 떨어지는 장비는 파손 충격을 계속 잇는다.
    */
-  private motionCauseOf(id: string): PhenomenonEvent | null {
+  private motionOf(id: string): Motion {
     const member = this.cast.get(id)
-    if (member !== undefined) {
-      const expired = this.stepCount - member.motionCauseStep > MOTION_CAUSE_STEPS
-      return expired ? null : member.motionCause
+    if (member === undefined) {
+      return { cause: this.brokenEquipment.get(id) ?? null, fromBurst: false }
     }
-    return this.brokenEquipment.get(id) ?? null
+    const expired = this.stepCount - member.motionCauseStep > MOTION_CAUSE_STEPS
+    if (expired) return { cause: null, fromBurst: false }
+    return { cause: member.motionCause, fromBurst: member.motionFromBurst, chainId: member.motionChainId }
   }
 
   // ── 공통 ──────────────────────────────────────────────
 
   /** silent면 줄을 남기지 않는다(버릇·터짐이 자기 줄을 따로 남긴다, L3). */
   private emit(
-    partial: Omit<PhenomenonEvent, 'id' | 'depth' | 'step'>,
+    partial: Omit<EmitInput, 'step'>,
     silent = false,
     linePrefix = '',
   ): PhenomenonEvent {
     const event = this.log.emit({ ...partial, step: this.stepCount })
     this.currentEvents.push(event)
+    this.myChains.record(event, event.causeId === null ? null : (this.log.get(event.causeId) ?? null))
     // 기척은 로그 줄이 없고 가장 깊은 연쇄 후보도 아니다.
     if (isStir(event)) return event
     if (this.deepestEvent === null || event.depth > this.deepestEvent.depth) {
@@ -1336,22 +1584,26 @@ export class Broadcast {
     kind,
     depth,
     eventId,
+    lastEventId = eventId,
     position,
     emotion = null,
     stage = null,
     leadIn = null,
+    chainId,
     actorId,
   }: LineInput): void {
+    const mine = (chainId ?? (eventId === null ? undefined : this.log.get(eventId)?.chainId)) !== undefined
     const last = this.lines.at(-1)
     const sameAsLast =
       last !== undefined &&
       last.text === text &&
       last.kind === kind &&
       last.depth === depth &&
-      last.emotion === emotion
+      last.emotion === emotion &&
+      last.mine === mine
     if (sameAsLast) {
       last.repeat += 1
-      if (eventId !== null) last.lastEventId = eventId
+      if (lastEventId !== null) last.lastEventId = lastEventId
       return
     }
     this.lastNewLineStep = this.stepCount
@@ -1365,8 +1617,9 @@ export class Broadcast {
       repeat: 1,
       depth,
       eventId,
-      lastEventId: eventId,
+      lastEventId,
       leadIn,
+      mine,
       actorId,
       x: position.x,
       y: position.y,
@@ -1477,6 +1730,7 @@ export class Broadcast {
     return {
       id: member.def.id,
       name: member.def.name,
+      seat: seatOf(member.def),
       x: position.x,
       y: position.y,
       z: position.z,

@@ -6,6 +6,8 @@ import { JUNE_MIND } from './minds/june'
 import { MO_MIND } from './minds/mo'
 import { OKAFOR_MIND } from './minds/okafor'
 import { PRIYA_MIND } from './minds/priya'
+import { DESTINY_MIND } from './minds/destiny'
+import { VASQUEZ_MIND } from './minds/vasquez'
 import { REX_MIND } from './minds/rex'
 import { TUNABLES, TUNING_CONSTRAINTS, scaledRange, tuned } from './tuning'
 import type { MindDef, SensitivityDef, Situation } from './types'
@@ -17,6 +19,7 @@ const BALANCE_KEYS = [
   'SITUATION_REFERENCE_PER_SHOW_MINUTE',
   'SITUATION_FADE_PER_SHOW_MINUTE',
   'SITUATION_CAP',
+  'EMOTION_HOLD_SHOW_SECONDS',
   'EVENT_REASON_SHOW_SECONDS',
   'RELIEF_AMOUNT',
   'RELIEF_SHOW_SECONDS',
@@ -36,6 +39,7 @@ const BALANCE_KEYS = [
   'MOTION_CAUSE_SECONDS',
   'REACTION_COOLDOWN_SECONDS',
   'CHAIN_BONUS_PER_DEPTH',
+  'MINOR_EVENT_FACTOR',
   'VIEWERS_START',
   'VIEWERS_PER_POINT',
   'INTERVENTION_SPEED',
@@ -46,8 +50,27 @@ const BALANCE_KEYS = [
   'STAFF_FATIGUE_MISFIRE_PER_POINT',
   'MISFIRE_CAP',
   'OVERDO_MULTIPLIER',
+  'GOAD_AMOUNT',
+  'SOOTHE_AMOUNT',
+  'CORNER_GAIN_FAST',
+  'CORNER_GAIN_SLOW',
+  'CORNER_TITLE_REAL_SECONDS',
+  'SCRIPT_LINE_SECONDS',
+  'SCRIPT_CUT_SECONDS',
+  'SCRIPT_RECOVER_SECONDS',
+  'SCRIPT_RESUME_SECONDS',
+  'SCRIPT_STALL_SECONDS',
+  'SCRIPT_CUT_COOLDOWN_SECONDS',
   'AD_BREAK_REAL_SECONDS',
   'AD_VIEWER_LOSS',
+  'CHAIN_SPEED',
+  'CHAIN_SETTLE_BODY_SECONDS',
+  'CHAIN_HOP_REAL_SECONDS',
+  'CHAIN_RESULT_REAL_SECONDS',
+  'CHAIN_FLIGHT_REAL_SECONDS',
+  'CHAIN_TEXT_PX',
+  'CHAIN_GROWTH_PER_HOP',
+  'CHAIN_SHAKE_PX',
 ] as const
 
 /** balance 상수가 아닌 키(감정 문턱, 묶음 값, 다음 task가 쓸 새 항목, 출연자 속도) */
@@ -63,8 +86,11 @@ const OTHER_KEYS = [
   'AUTO_MIN_HOLD_BODY_SECONDS',
   'EMOTE_BODY_SECONDS',
   'TREND_WINDOW_BODY_SECONDS',
-  'SHIFT_SIZE_SOME',
-  'SHIFT_SIZE_BIG',
+  'mind.chet.excitement.impact.amount',
+  'mind.tyler.anxiety.noise.amount',
+  'mind.tyler.anxiety.anger.amount',
+  'mind.tyler.anxiety.darkness.amount',
+  'mind.vasquez.drugs.perSecond',
 ] as const
 
 type SituationKind = Situation['kind']
@@ -77,16 +103,43 @@ const MIND_KEYS: [string, readonly SensitivityDef[], string, SituationKind, Rate
   ['mind.rex.attention.offScreen.fadePerShowMinute', REX_MIND.sensitivities, 'attention', 'offScreen', 'fadePerShowMinute'],
   ['mind.rex.boredom.silence.perShowMinute', REX_MIND.sensitivities, 'boredom', 'silence', 'perShowMinute'],
   ['mind.priya.boredom.silence.perShowMinute', PRIYA_MIND.sensitivities, 'boredom', 'silence', 'perShowMinute'],
+  ['mind.priya.excitement.closeUp.perShowMinute', PRIYA_MIND.sensitivities, 'excitement', 'closeUp', 'perShowMinute'],
+  ['mind.okafor.irritation.closeUp.perShowMinute', OKAFOR_MIND.sensitivities, 'irritation', 'closeUp', 'perShowMinute'],
+  ['mind.mo.excitement.closeUp.perShowMinute', MO_MIND.sensitivities, 'excitement', 'closeUp', 'perShowMinute'],
   ['mind.okafor.boredom.silence.perShowMinute', OKAFOR_MIND.sensitivities, 'boredom', 'silence', 'perShowMinute'],
   ['mind.mo.excitement.studioAudience.perShowMinute', MO_MIND.sensitivities, 'excitement', 'showTrait', 'perShowMinute'],
   ['mind.june.chatter.silence.perShowMinute', JUNE_MIND.sensitivities, 'chatter', 'silence', 'perShowMinute'],
   ['mind.june.chatter.silence.fadePerShowMinute', JUNE_MIND.sensitivities, 'chatter', 'silence', 'fadePerShowMinute'],
   ['mind.june.anxiety.nearTag.perShowMinute', JUNE_MIND.sensitivities, 'anxiety', 'nearTag', 'perShowMinute'],
   ['mind.june.boredom.silence.perShowMinute', JUNE_MIND.sensitivities, 'boredom', 'silence', 'perShowMinute'],
+  ['mind.destiny.jealousy.offScreen.perShowMinute', DESTINY_MIND.sensitivities, 'jealousy', 'offScreen', 'perShowMinute'],
+  ['mind.destiny.jealousy.offScreen.fadePerShowMinute', DESTINY_MIND.sensitivities, 'jealousy', 'offScreen', 'fadePerShowMinute'],
+  ['mind.vasquez.showmanship.closeUp.perShowMinute', VASQUEZ_MIND.sensitivities, 'showmanship', 'closeUp', 'perShowMinute'],
+]
+
+/** 자리가 더하는 감정 */
+const SEAT_KEYS = [
+  'seat.host.anxiety.silence.perShowMinute',
+  'seat.panel.excitement.laughter.amount',
+  'seat.guest.irritation.targeted.amount',
+  'seat.challenger.excitement.noise.amount',
+  'seat.challenger.excitement.impact.amount',
 ]
 
 /** 0이면 고장 나는 항목(tuning.ts 머리 주석의 규칙) */
 const POSITIVE_KEYS: readonly string[] = [
+  'CHAIN_SPEED',
+  'CORNER_TITLE_REAL_SECONDS',
+  'CHAIN_SETTLE_BODY_SECONDS',
+  'CHAIN_HOP_REAL_SECONDS',
+  'CHAIN_RESULT_REAL_SECONDS',
+  'CHAIN_FLIGHT_REAL_SECONDS',
+  'CHAIN_TEXT_PX',
+  'CORNER_GAIN_FAST',
+  'CORNER_GAIN_SLOW',
+  'SCRIPT_LINE_SECONDS',
+  'SCRIPT_RECOVER_SECONDS',
+  'SCRIPT_STALL_SECONDS',
   'BROADCAST_REAL_SECONDS',
   'INTERVENTION_SPEED',
   'SMALL_BURST_MTB_SHOW_SECONDS',
@@ -100,6 +153,11 @@ const POSITIVE_KEYS: readonly string[] = [
   'AD_BREAK_REAL_SECONDS',
   // 콘텐츠 검증이 0을 거부한다
   ...MIND_KEYS.map(([key]) => key),
+  ...SEAT_KEYS,
+  'mind.chet.excitement.impact.amount',
+  'mind.tyler.anxiety.noise.amount',
+  'mind.tyler.anxiety.anger.amount',
+  'mind.tyler.anxiety.darkness.amount',
 ]
 
 function situationRate(
@@ -121,10 +179,10 @@ describe('게임 조정 목록', () => {
 
   it('표의 모든 키가 조정 목록에 있다', () => {
     const keys = TUNABLES.map((def) => def.key)
-    for (const key of [...BALANCE_KEYS, ...OTHER_KEYS, ...MIND_KEYS.map(([key]) => key)]) {
+    for (const key of [...BALANCE_KEYS, ...OTHER_KEYS, ...SEAT_KEYS, ...MIND_KEYS.map(([key]) => key)]) {
       expect(keys).toContain(key)
     }
-    expect(keys).toHaveLength(BALANCE_KEYS.length + OTHER_KEYS.length + MIND_KEYS.length)
+    expect(keys).toHaveLength(BALANCE_KEYS.length + OTHER_KEYS.length + SEAT_KEYS.length + MIND_KEYS.length)
   })
 
   it('모든 항목이 묶음, 이름, 단위, 설명을 갖는다', () => {
@@ -232,30 +290,18 @@ describe('게임 조정 목록', () => {
     expect(violatedConstraints({ ...defaults, ...changes }, TUNING_CONSTRAINTS).length === 0).toBe(valid)
   })
 
-  it('화면 그룹 4개 항목 기본값', () => {
-    const keys = ['EMOTE_BODY_SECONDS', 'TREND_WINDOW_BODY_SECONDS', 'SHIFT_SIZE_SOME', 'SHIFT_SIZE_BIG']
+  it('화면 그룹 2개 항목 기본값', () => {
+    const keys = ['EMOTE_BODY_SECONDS', 'TREND_WINDOW_BODY_SECONDS']
     const screenKeys = TUNABLES.filter((def) => def.group === '화면').map((def) => def.key)
     expect(screenKeys).toEqual(keys)
-    expect(keys.map((key) => tuned(key))).toEqual([2, 60, 20, 30])
+    expect(keys.map((key) => tuned(key))).toEqual([2, 60])
     const ranges = Object.fromEntries(
       TUNABLES.filter((def) => def.group === '화면').map((def) => [def.key, [def.min, def.max, def.step]]),
     )
     expect(ranges).toEqual({
       EMOTE_BODY_SECONDS: [0.5, 5, 0.5],
       TREND_WINDOW_BODY_SECONDS: [20, 180, 10],
-      SHIFT_SIZE_SOME: [5, 60, 5],
-      SHIFT_SIZE_BIG: [5, 80, 5],
     })
-  })
-
-  it.each([
-    ['기본값', {}, true],
-    ['일부 = 크게', { SHIFT_SIZE_SOME: 30 }, false],
-    ['일부 > 크게', { SHIFT_SIZE_SOME: 35 }, false],
-    ['크게를 일부 이하로', { SHIFT_SIZE_BIG: 20 }, false],
-  ])('SHIFT_SIZE_SOME < SHIFT_SIZE_BIG 관계: %s', (_name, changes: Record<string, number>, valid) => {
-    const defaults = Object.fromEntries(TUNABLES.map((def) => [def.key, def.defaultValue]))
-    expect(violatedConstraints({ ...defaults, ...changes }, TUNING_CONSTRAINTS).length === 0).toBe(valid)
   })
 
   it('모르는 키를 물으면 throw한다', () => {
@@ -336,8 +382,8 @@ describe('조정값 극단', () => {
     vi.resetModules()
     globalThis.__EXNIHILO_TUNING__ = Object.fromEntries(TUNABLES.map((def) => [def.key, def.min]))
     const { TUNING } = await import('@/content/tuning')
-    // 문턱은 모두 0이면, 감정 변화 경계는 둘 다 5면 관계를 어겨 기본값으로 돌아간다. 그 밖에는 버려진 값이 없다
-    const conflictKey = (key: string) => key.startsWith('threshold.') || key.startsWith('SHIFT_SIZE_')
+    // 문턱은 모두 0이면 관계를 어겨 기본값으로 돌아간다. 그 밖에는 버려진 값이 없다
+    const conflictKey = (key: string) => key.startsWith('threshold.')
     expect(TUNING.rejected.every((item) => item.reason === 'conflict' && conflictKey(item.key))).toBe(true)
     const { Broadcast } = await import('@/sim/engine')
     const { LINEUP } = await import('@/content/lineup')

@@ -14,6 +14,7 @@ function line(index: number): LogLine {
     emotion: null,
     stage: null,
     repeat: 1,
+    mine: false,
     depth: 1,
     eventId: null,
     lastEventId: null,

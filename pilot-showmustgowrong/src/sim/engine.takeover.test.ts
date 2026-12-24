@@ -3,6 +3,7 @@ import { STEP_SECONDS, TAKEOVER_BODY_SECONDS, TOLERANCE_COUNT } from '@/content/
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import { describeEvent } from './describe'
+import { unshakenMind } from '@/test-support/fixtureMind'
 import { eventNoun } from './narration'
 import { Broadcast, type BroadcastInput, type LogLine } from './engine'
 import type { Perceiver, PhenomenonEvent } from './phenomena'
@@ -33,7 +34,7 @@ afterEach(() => {
 })
 
 /**
- * 실제 라인업에서 반응과 mind(와 mind가 있어야 하는 지시의 moodShifts)를 지운다. 지시 행동은 그대로다.
+ * 실제 라인업에서 반응과 마음의 흔들림(사건·상황)을 지운다. 지시는 그대로다.
  * 테스트는 창 안에 지시가 만든 사고 말고는 출연자를 연루시키는 사고가 없어 기억이 덮어쓰이지 않는다는
  * 전제에 기댄다. 그래서 반응·터짐(mind)·장비 파손이 없고, 스태프도 반응하지 않는다. 관객은 웃음에만
  * 반응하는데 여기서 쓰는 지시(렉스 압박·나서기, 오카포 반박)는 분노와 소음만 낸다. 관객 소음은 관객석이
@@ -45,14 +46,12 @@ async function open(): Promise<Broadcast> {
     performers: LINEUP.performers.map((performer) => ({
       ...performer,
       reactions: [],
-      mind: undefined,
-      directives: performer.directives.map((directive) => ({ ...directive, moodShifts: undefined })),
+      mind: performer.mind && unshakenMind(performer.mind),
     })),
     bench: LINEUP.bench.map((performer) => ({
       ...performer,
       reactions: [],
-      mind: undefined,
-      directives: performer.directives.map((directive) => ({ ...directive, moodShifts: undefined })),
+      mind: performer.mind && unshakenMind(performer.mind),
     })),
     staff: LINEUP.staff.map((member) => ({ ...member, reactions: [] })),
     equipment: [],
@@ -118,7 +117,8 @@ describe('지시로 연쇄 이어받기', () => {
     const second = directAndFind(broadcast, OKAFOR_REBUT)
     expect(second.causeId).toBe(first.id)
     expect(second.depth).toBe(first.depth + 1)
-    expect(lineOf(broadcast, second).text.startsWith('렉스의 ')).toBe(true)
+    // 짜증이 쌓이지 않아 싱겁게 끝나지만 연쇄는 이어진다
+    expect(lineOf(broadcast, second).text).toBe('PD의 신호에 오카포가 머뭇거리다 만다')
   })
 
   it('5초를 넘기면 이어받지 않는다', async () => {
@@ -235,6 +235,7 @@ const event = (overrides: Partial<PhenomenonEvent> & { id: number }): Phenomenon
   z: 4,
   causeId: null,
   depth: 1,
+  fromBurst: false,
   step: 30,
   ...overrides,
 })

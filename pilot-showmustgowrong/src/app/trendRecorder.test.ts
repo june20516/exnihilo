@@ -12,6 +12,7 @@ function actor(id: string, value: number | null, walkedOut = false): ActorView {
     up: { x: 0, y: 1, z: 0 },
     pose: 'idle',
     onAir: true,
+    seat: null,
     walkedOut,
     departed: false,
     directivesLeft: 3,

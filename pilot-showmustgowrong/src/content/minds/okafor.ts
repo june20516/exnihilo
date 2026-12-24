@@ -1,4 +1,4 @@
-import { COMMON_HABITS, COMMON_SENSITIVITIES, SILENCE_BOREDOM_LABEL, withBurstTexts, withSensitivities } from '../commonMind'
+import { CLOSE_UP_LABEL, COMMON_HABITS, COMMON_SENSITIVITIES, SILENCE_BOREDOM_LABEL, withBurstTexts, withSensitivities } from '../commonMind'
 import { COMMON_EMOTION_DEFS } from '../emotions'
 import type { MindDef } from '../types'
 import { tuned } from '../tuning'
@@ -18,6 +18,13 @@ export const OKAFOR_MIND: MindDef = {
       // 속도와 근거는 tuning.ts
       perShowMinute: tuned('mind.okafor.boredom.silence.perShowMinute'),
       label: SILENCE_BOREDOM_LABEL,
+    },
+    {
+      emotion: 'irritation',
+      on: 'situation',
+      situation: { kind: 'closeUp' },
+      perShowMinute: tuned('mind.okafor.irritation.closeUp.perShowMinute'),
+      label: CLOSE_UP_LABEL,
     },
   ]),
   bursts: withBurstTexts({

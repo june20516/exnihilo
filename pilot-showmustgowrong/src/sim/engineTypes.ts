@@ -1,4 +1,5 @@
 import type {
+  StandingOrderDef,
   EmotionId,
   EquipmentDef,
   GaugeKind,
@@ -6,11 +7,14 @@ import type {
   PerformerDef,
   PhenomenonKind,
   Pose,
+  Seat,
   ShowDef,
   StaffDef,
 } from '@/content/types'
 import type { AdEffect } from './director'
 import type { EmotionView, MoodView } from './life'
+import type { ChainLink, MyChain } from './myChains'
+import type { PhenomenonEvent } from './phenomena'
 import type { Vec3 } from './vec'
 
 export type BroadcastInput =
@@ -30,6 +34,8 @@ export interface BroadcastSetup {
   staff: StaffDef[]
   equipment: EquipmentDef[]
   seed: number
+  /** 큐시트에서 건 조건부 지시 */
+  standingOrder?: StandingOrderDef
 }
 
 /** 출연자 지시가 지금 이어받을 사고(spec Plan B1 3.3) */
@@ -45,6 +51,8 @@ export interface TakeoverView {
 export interface ActorView {
   id: string
   name: string
+  /** 지금 맡은 자리. 대기석에서 나와 빈 자리를 물려받으면 생긴다. 없으면 null */
+  seat: Seat | null
   x: number
   y: number
   z: number
@@ -126,10 +134,12 @@ export interface LogLine {
   depth: number
   /** 버릇·터짐 줄은 처음 내뿜은 현상의 id다(L3) */
   eventId: number | null
-  /** 묶인 줄이 가진 마지막 사건의 id. 묶이지 않았으면 eventId와 같다. 첫~마지막 id 범위로 강조한다. */
+  /** 이 줄이 가진 마지막 사건의 id. 묶이지 않았고 사건이 하나면 eventId와 같다. 첫~마지막 id 범위로 강조한다. */
   lastEventId: number | null
   /** 이어받은 사고 줄의 앞머리("프리야의 킥킥거림에 이어 "). text는 이 앞머리로 시작한다. 그 밖은 null */
   leadIn: string | null
+  /** 내가 일으킨 연쇄에 속한 줄인가 */
+  mine: boolean
   /**
    * 줄의 주인공 출연자 id(화면용: 로그 색 띠). 현상 줄은 현상의 주체(longestChain의 actorId와 같은 기준),
    * 행동·버릇·터짐·단계·이탈·시선 줄은 그 출연자다. 주체가 출연자가 아니면(스태프·장비·관객·방송) null
@@ -162,6 +172,11 @@ export interface DarkZone {
   x: number
   z: number
   radius: number
+}
+
+/** 화면에 보일 내 연쇄. 번짐마다 로그 이름이 붙는다 */
+export interface MyChainView extends MyChain {
+  links: (ChainLink & { name: string })[]
 }
 
 /** 가장 최근의 자동 슬로모션 계기. step으로 새 계기인지 구분한다. */
@@ -202,10 +217,28 @@ export interface BroadcastView {
   haltedBy: GaugeKind | null
   log: LogLine[]
   autoSlowmo: AutoSlowmo | null
+  /** 지금(또는 마지막) 내가 일으킨 연쇄. 아직 지시하지 않았으면 null */
+  myChain: MyChainView | null
   adsLeft: number
   /** 광고 외적 세팅으로 투입할 수 있는 대기 출연자 수. 0이면 UI가 그 효과를 막는다. */
   benchLeft: number
   fatigue: number
+  /** 큐시트에서 건 조건부 지시. 걸지 않았으면 null */
+  standingOrder: { label: string; fired: boolean } | null
+}
+
+/** 한 스텝에 일어난 일. 방송을 읽기만 하는 쪽(대본 진행기)이 쓴다 */
+export interface StepReport {
+  step: number
+  phase: Phase
+  cornerIndex: 0 | 1 | 2
+  /** 이 스텝에 생긴 사건(복사본) */
+  events: PhenomenonEvent[]
+  /** 코너 시작 행동이 직접 낸 사건 id */
+  cornerEventIds: number[]
+  silenceLevel: 0 | Intensity
+  /** 자리마다 활동 중인 출연자 id. 이탈해 빈 자리는 없다 */
+  seatIds: Partial<Record<Seat, string>>
 }
 
 export interface ChainLine {
@@ -224,6 +257,8 @@ export interface BroadcastSummary {
   maxChainDepth: number
   /** 가장 깊은 연쇄(강도 1 이상)의 뿌리 사건이 남긴 로그 줄. 연쇄가 없으면 null */
   rootLine: { step: number; text: string } | null
+  /** 시청자를 가장 많이 늘린 내 연쇄. 없으면 null */
+  bestChain: MyChainView | null
 }
 
 export interface InputRecord {
