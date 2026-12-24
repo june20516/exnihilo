@@ -13,9 +13,11 @@ import type {
   EmotionDef,
   EquipmentDef,
   HabitDef,
+  HostLines,
   MindDef,
   PerformerDef,
   ReactionDef,
+  ScriptLine,
   ShowDef,
   StaffDef,
 } from './types'
@@ -411,6 +413,37 @@ describe('validateShow', () => {
     expect(cornerErrors(gained('irritation', 1.5))).toEqual([])
     expect(cornerErrors(gained('envy', 1.5))).toContain('코너 배율 오류: 없는 감정 envy (corner1)')
     expect(cornerErrors(gained('irritation', 0))).toContain('코너 배율 오류: 0 (corner1)')
+  })
+
+  describe('대본', () => {
+    const scripted = (...lines: ScriptLine[]): CornerDef => ({ ...corner('corner1', 'tag-a'), scripts: [lines] })
+    const line = (text: string): ScriptLine => ({ by: 'host', text })
+
+    it('40자 이하이고 아는 토큰만 쓰면 통과한다', () => {
+      expect(cornerErrors(scripted(line('가'.repeat(40)), line('{guest:을} 부르죠')))).toEqual([])
+    })
+
+    it('빈 대본, 40자를 넘는 줄, 모르는 토큰은 오류', () => {
+      expect(cornerErrors(scripted())).toContain('대본 오류: 빈 대본 (corner1)')
+      expect(cornerErrors(scripted(line(' ')))).toContain('대본 오류: 빈 줄 (corner1)')
+      const long = '가'.repeat(41)
+      expect(cornerErrors(scripted(line(long)))).toContain(`대본 오류: 40자 초과 "${long}" (corner1)`)
+      expect(cornerErrors(scripted(line('{nobody} 안녕')))).toContain('대본 오류: 모르는 토큰 {nobody} (corner1)')
+      expect(cornerErrors(scripted(line('{guest:은} 안녕')))).toContain('대본 오류: 모르는 토큰 {guest:은} (corner1)')
+    })
+
+    it('비어 있는 진행자 멘트와 토큰이 든 멘트는 오류', () => {
+      const hostErrors = (hostLines: HostLines) =>
+        validateShow({ ...show, hostLines }, performers, [makeStaff()], equipment)
+      const { recover } = FIXTURE_HOST_LINES
+      expect(hostErrors({ ...FIXTURE_HOST_LINES, recover: { ...recover, impact: [] } })).toContain(
+        '대본 오류: 멘트 없음 (수습 impact)',
+      )
+      expect(hostErrors({ ...FIXTURE_HOST_LINES, stall: [] })).toContain('대본 오류: 멘트 없음 (버벅임)')
+      expect(hostErrors({ ...FIXTURE_HOST_LINES, resume: ['{guest} 씨'] })).toContain(
+        '대본 오류: 모르는 토큰 {guest} (복귀)',
+      )
+    })
   })
 
   describe('스튜디오 밖 좌표', () => {

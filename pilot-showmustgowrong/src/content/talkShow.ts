@@ -1,5 +1,12 @@
 import { CORNER_GAIN_FAST, CORNER_GAIN_SLOW } from './balance'
 import { DEFAULT_CUE_SHEET, stageShow } from './cueSheet'
+import { ARM_WRESTLING_SCRIPTS } from './scripts/armWrestling'
+import { AUDIENCE_STORY_SCRIPTS } from './scripts/audienceStory'
+import { EXPOSE_SCRIPTS } from './scripts/expose'
+import { GUEST_TALK_SCRIPTS } from './scripts/guestTalk'
+import { IMPROV_SCRIPTS } from './scripts/improv'
+import { OPENING_SCRIPTS } from './scripts/opening'
+import { TALK_SHOW_HOST_LINES } from './scripts/hostLines'
 import type { CornerDef, ShowDef, ShowTemplate } from './types'
 
 const OPENING: CornerDef = {
@@ -8,7 +15,7 @@ const OPENING: CornerDef = {
   startSummary: '렉스가 큰 목소리로 방송을 연다',
   effectSummary: null,
   emotionGain: null,
-  scripts: [],
+  scripts: OPENING_SCRIPTS,
   start: {
     by: 'performer',
     tag: 'host',
@@ -22,7 +29,7 @@ const GUEST_TALK: CornerDef = {
   startSummary: '오카포가 렉스에게 발끈한다',
   effectSummary: null,
   emotionGain: null,
-  scripts: [],
+  scripts: GUEST_TALK_SCRIPTS,
   start: {
     by: 'performer',
     tag: 'guest',
@@ -36,7 +43,7 @@ const ARM_WRESTLING: CornerDef = {
   startSummary: '모가 큰 소리로 도발한다',
   effectSummary: '흥분이 빨리 쌓인다',
   emotionGain: { emotion: 'excitement', factor: CORNER_GAIN_FAST },
-  scripts: [],
+  scripts: ARM_WRESTLING_SCRIPTS,
   start: {
     by: 'performer',
     tag: 'athlete',
@@ -50,7 +57,7 @@ const EXPOSE: CornerDef = {
   startSummary: '렉스가 오카포를 몰아붙인다',
   effectSummary: '짜증이 빨리 쌓인다',
   emotionGain: { emotion: 'irritation', factor: CORNER_GAIN_FAST },
-  scripts: [],
+  scripts: EXPOSE_SCRIPTS,
   start: {
     by: 'performer',
     tag: 'host',
@@ -64,7 +71,7 @@ const IMPROV: CornerDef = {
   startSummary: '프리야가 큰 웃음을 터뜨린다',
   effectSummary: '지루함이 천천히 쌓인다',
   emotionGain: { emotion: 'boredom', factor: CORNER_GAIN_SLOW },
-  scripts: [],
+  scripts: IMPROV_SCRIPTS,
   start: {
     by: 'performer',
     tag: 'panel',
@@ -78,7 +85,7 @@ const AUDIENCE_STORY: CornerDef = {
   startSummary: '관객석이 술렁인다',
   effectSummary: '불안이 빨리 쌓인다',
   emotionGain: { emotion: 'anxiety', factor: CORNER_GAIN_FAST },
-  scripts: [],
+  scripts: AUDIENCE_STORY_SCRIPTS,
   start: { by: 'audience', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
 }
 
@@ -97,13 +104,7 @@ export const TALK_SHOW_TEMPLATE: ShowTemplate = {
   traits: ['talk', 'studioAudience'],
   opening: OPENING,
   cornerPool: [GUEST_TALK, ARM_WRESTLING, EXPOSE, IMPROV, AUDIENCE_STORY],
-  hostLines: {
-    recover: { noise: [], impact: [], laughter: [], anger: [], darkness: [], exposure: [] },
-    recoverSelf: [],
-    resume: [],
-    stall: [],
-    hostGone: '(진행자가 자리를 비웠습니다)',
-  },
+  hostLines: TALK_SHOW_HOST_LINES,
   cameras: [
     // 앞쪽 가운데 높은 곳에서 무대를 내려다본다. home spot 4곳은 방향 ±36° 안(화각 ±40°)에 들고
     // 관객석 중앙(1.5, 4)은 약 52° 밖이다.

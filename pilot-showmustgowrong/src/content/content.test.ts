@@ -16,6 +16,7 @@ import { actionOnly } from '@/test-support/fixtureEffect'
 import { TALK_SHOW, TALK_SHOW_TEMPLATE } from './talkShow'
 import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
 import { validateShow } from './validate'
+import { fillScriptText } from '@/script/scriptText'
 
 const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
   'gaze',
@@ -175,6 +176,43 @@ describe('토크쇼 콘텐츠', () => {
         expect(validateShow(show, allPerformers, LINEUP.staff, LINEUP.equipment)).toEqual([])
       }
     }
+  })
+
+  describe('코너 대본', () => {
+    const corners = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool]
+    const nameOfTag = (tag: string) =>
+      LINEUP.performers.find((performer) => performer.tags.includes(tag))?.shortName ?? null
+
+    it('코너마다 대본 2벌, 벌마다 10~12줄이고 첫 줄은 host다', () => {
+      for (const { id, scripts } of corners) {
+        expect(scripts, id).toHaveLength(2)
+        for (const script of scripts) {
+          expect(script.length, id).toBeGreaterThanOrEqual(10)
+          expect(script.length, id).toBeLessThanOrEqual(12)
+          expect(script[0].by, id).toBe('host')
+          expect(new Set(script.map(({ by }) => by).filter((by) => by !== 'host')).size, id).toBeGreaterThanOrEqual(2)
+        }
+      }
+    })
+
+    it('기본 라인업에서 건너뛰는 줄이 없다', () => {
+      for (const line of corners.flatMap(({ scripts }) => scripts.flat())) {
+        expect(nameOfTag(line.by), line.text).not.toBeNull()
+        expect(fillScriptText(line.text, nameOfTag), line.text).not.toBeNull()
+      }
+    })
+
+    it('같은 줄이 두 번 나오지 않는다', () => {
+      const { recover, recoverSelf, resume, stall } = TALK_SHOW_TEMPLATE.hostLines
+      const texts = [
+        ...corners.flatMap(({ scripts }) => scripts.flat().map(({ text }) => text)),
+        ...Object.values(recover).flat(),
+        ...recoverSelf,
+        ...resume,
+        ...stall,
+      ]
+      expect(new Set(texts).size).toBe(texts.length)
+    })
   })
 
   it('스태프의 기준 방향 지시 설명은 성향 문구처럼 기준 방향(추적 중이면 대상)으로 쓴다', () => {

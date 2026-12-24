@@ -1,11 +1,13 @@
 import { validateTunables, type TunableDef } from '@/kit/tuning/tuning'
 import type { FloorPoint } from '@/sim/vec'
+import { fillScriptText, SCRIPT_TOKEN } from '@/script/scriptText'
 import { STEP_SECONDS, STUDIO_DEPTH, STUDIO_WIDTH } from './balance'
 import { TEMPLATE_TOKEN } from './templateTokens'
 import { TUNABLES } from './tuning'
 import {
   BACKDROP_KINDS,
   COMMON_EMOTIONS,
+  SCRIPT_TAGS,
   type ActionDef,
   type DirectiveDef,
   type EmotionDef,
@@ -311,6 +313,49 @@ export function validateStandingOrder(order: StandingOrderDef, show: ShowDef): s
   return []
 }
 
+/** 자막 한 줄의 최대 글자 수(공백 포함, 이름을 채운 뒤). 작은 송출 화면에서 두 줄 안에 든다 */
+const SCRIPT_LINE_MAX_LENGTH = 40
+
+/** 대본과 진행자 멘트의 문구를 본다. 말할 사람이 무대에 없는 줄은 방송에서 건너뛰므로 오류가 아니다 */
+function checkScripts(show: ShowDef, performers: PerformerDef[]): string[] {
+  const errors: string[] = []
+  const longestName = performers.reduce(
+    (longest, { shortName }) => (shortName.length > longest.length ? shortName : longest),
+    '',
+  )
+  const checkText = (text: string, owner: string, knownTags: readonly string[]) => {
+    if (text.trim() === '') errors.push(`대본 오류: 빈 줄 (${owner})`)
+    const withoutKnownTokens = text.replace(SCRIPT_TOKEN, (token, tag: string) => (knownTags.includes(tag) ? '' : token))
+    for (const [token] of withoutKnownTokens.matchAll(/\{[^}]*\}?/g)) {
+      errors.push(`대본 오류: 모르는 토큰 ${token} (${owner})`)
+    }
+    const filled = fillScriptText(text, () => longestName) ?? text
+    if ([...filled].length > SCRIPT_LINE_MAX_LENGTH) {
+      errors.push(`대본 오류: ${SCRIPT_LINE_MAX_LENGTH}자 초과 "${text}" (${owner})`)
+    }
+  }
+
+  for (const { id, scripts } of show.corners) {
+    for (const script of scripts) {
+      if (script.length === 0) errors.push(`대본 오류: 빈 대본 (${id})`)
+      for (const { text } of script) checkText(text, id, SCRIPT_TAGS)
+    }
+  }
+  const { recover, recoverSelf, resume, stall, hostGone } = show.hostLines
+  const hostGroups: [string, string[]][] = [
+    ...Object.entries(recover).map(([kind, lines]): [string, string[]] => [`수습 ${kind}`, lines]),
+    ['진행자 자신의 수습', recoverSelf],
+    ['복귀', resume],
+    ['버벅임', stall],
+    ['진행자 이탈', [hostGone]],
+  ]
+  for (const [owner, lines] of hostGroups) {
+    if (lines.length === 0) errors.push(`대본 오류: 멘트 없음 (${owner})`)
+    for (const text of lines) checkText(text, owner, [])
+  }
+  return errors
+}
+
 export function validateShow(
   show: ShowDef,
   performers: PerformerDef[],
@@ -380,6 +425,7 @@ export function validateShow(
     for (const emit of emits) checkTarget(emit.target, `코너 ${id}`)
     if (start.by === 'performer' && start.action.move) checkTarget(start.action.move.toward, `코너 ${id}`)
   }
+  errors.push(...checkScripts(show, performers))
   const knownEmotions = new Set<string>([
     ...COMMON_EMOTIONS,
     ...performers.flatMap((performer) => performer.mind?.emotions.map(({ id }) => id) ?? []),

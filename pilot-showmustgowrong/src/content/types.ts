@@ -186,9 +186,13 @@ export interface EmotionGain {
   factor: number
 }
 
-/** 대본 한 줄. by와 text의 {guest} 같은 토큰은 출연자 태그이고, 토큰은 그 출연자의 shortName으로 채운다 */
+/** 대본에서 말하거나 불릴 수 있는 출연자 태그 */
+export const SCRIPT_TAGS = ['host', 'panel', 'guest', 'athlete'] as const
+export type ScriptTag = (typeof SCRIPT_TAGS)[number]
+
+/** 대본 한 줄. text의 {guest} 같은 토큰은 그 태그 출연자의 shortName으로 채운다 */
 export interface ScriptLine {
-  by: string
+  by: ScriptTag
   text: string
 }
 
