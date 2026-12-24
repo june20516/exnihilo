@@ -76,6 +76,8 @@ export class ScriptRunner {
   /** 지금 수습하는 사고 */
   private incident: Incident | null = null
   private activeIds: readonly string[] = []
+  /** 진행자가 버벅일 만큼 정적이 이어지는 중인가 */
+  private quiet = false
 
   constructor({ show, performers, seed }: { show: ShowDef; performers: readonly PerformerDef[]; seed: number }) {
     this.show = show
@@ -94,18 +96,19 @@ export class ScriptRunner {
     this.activeIds = report.activeIds
     this.clock += 1
     this.elapsedSteps += 1
+    this.quiet = report.silenceLevel >= STALL_SILENCE_LEVEL
     const incident = this.takeNewIncident(report)
 
     if (report.cornerIndex !== this.cornerIndex) {
       this.cornerIndex = report.cornerIndex
       this.nextLine = 0
-      this.showNextLine()
+      this.continueScript()
     }
     if (incident !== null && this.canCut(incident)) {
       this.interrupt(incident)
       return
     }
-    this.followSilence(report.silenceLevel)
+    this.followSilence()
     if (this.mode !== 'done' && this.elapsedSteps >= toSteps(MODE_SECONDS[this.mode])) this.finishMode()
   }
 
@@ -126,10 +129,9 @@ export class ScriptRunner {
   }
 
   /** 정적이 길어지면 버벅이고, 풀리면 대본으로 돌아간다. 수습 중에는 수습을 마저 한다. */
-  private followSilence(level: StepReport['silenceLevel']): void {
-    const quiet = level >= STALL_SILENCE_LEVEL
-    if (quiet && (this.mode === 'script' || this.mode === 'done')) this.stall()
-    else if (!quiet && this.mode === 'stall') this.showNextLine()
+  private followSilence(): void {
+    if (this.quiet && (this.mode === 'script' || this.mode === 'done')) this.stall()
+    else if (!this.quiet && this.mode === 'stall') this.showNextLine()
   }
 
   private finishMode(): void {
@@ -142,14 +144,20 @@ export class ScriptRunner {
           this.enter('resume', this.hostSays('resume', this.show.hostLines.resume))
           return
         }
-        this.showNextLine()
+        this.continueScript()
         return
       case 'stall':
         this.stall()
         return
       default:
-        this.showNextLine()
+        this.continueScript()
     }
+  }
+
+  /** 대본을 이어 간다. 정적이 이어지는 중이면 줄을 쓰지 않고 버벅인다. */
+  private continueScript(): void {
+    if (this.quiet) this.stall()
+    else this.showNextLine()
   }
 
   private recover(): void {

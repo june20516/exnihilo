@@ -97,6 +97,33 @@ describe('조건부 지시 발동', () => {
     expect(orderLines(broadcast)[0]).toMatchObject({ kind: 'staff', depth: 1, eventId: null })
   })
 
+  it('뛰어오르는 순간이 아니라 바닥에 넘어진 순간에 발동한다', async () => {
+    const leap = directive('leap', { pose: 'angry', emits: [], move: { type: 'leap', toward: 'none', speed: 8 } })
+    const broadcast = await open(setup('fallClose', { performers: [performer('rex', 'host', [leap]), MO] }))
+    broadcast.step([{ type: 'direct', actorId: 'rex', directiveId: 'leap' }])
+    const rex = () => broadcast.view().actors.find(({ id }) => id === 'rex')
+    const startY = rex()?.y ?? 0
+    let highest = startY
+    for (let i = 0; i < 600 && !broadcast.view().standingOrder?.fired; i++) {
+      broadcast.step()
+      highest = Math.max(highest, rex()?.y ?? 0)
+    }
+    expect(broadcast.view().standingOrder?.fired).toBe(true)
+    expect(highest).toBeGreaterThan(startY + 1)
+    expect(rex()).toMatchObject({ pose: 'fallen' })
+    expect(rex()?.y).toBeLessThan(startY + 0.5)
+  })
+
+  it('화를 내며 이탈하는 출연자도 "누가 크게 화내면"을 발동시킨다', async () => {
+    const broadcast = await open(setup('angerWide'))
+    broadcast.step([{ type: 'switch', cameraId: 'close' }])
+    for (let i = 0; i < 10 && broadcast.view().actors.every((actor) => !actor.walkedOut); i++) {
+      broadcast.step([{ type: 'direct', actorId: 'mo', directiveId: 'wait' }])
+    }
+    expect(broadcast.view().actors.find(({ id }) => id === 'mo')?.walkedOut).toBe(true)
+    expect(broadcast.view()).toMatchObject({ onAirCameraId: 'wide', standingOrder: { fired: true } })
+  })
+
   it('내성, 누적 피로, 스태프 피로, inputLog가 그대로다', async () => {
     const [withCard, without] = [await open(setup('laughClose')), await open(setup(null))]
     for (const broadcast of [withCard, without]) broadcast.step([LAUGH])

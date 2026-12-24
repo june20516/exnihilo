@@ -83,6 +83,8 @@ export const IMPACT_SPEED: Record<Intensity, number> = { 1: 3, 2: 6, 3: 9 }
 export const MASS_DENSITY: Record<Weight, number> = { light: 0.6, normal: 1, heavy: 1.8 }
 export const CAPSULE = { halfHeight: 0.5, radius: 0.35 }
 export const STAND_UP_SECONDS = 1.5
+/** 바닥에 닿아 있어도 이보다 빨리(m/s) 솟는 중이면 뛰어오르는 것이지 넘어진 것이 아니다 */
+export const FALLEN_MAX_RISE_SPEED = 1
 export const SETTLED_SPEED = 0.5
 /** 일어설 때 다른 actor·장비와 띄우는 최소 간격(m) */
 export const STAND_UP_CLEARANCE = 0.02

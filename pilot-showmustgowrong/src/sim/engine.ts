@@ -5,6 +5,7 @@ import {
   AUDIENCE_NOISE_SECONDS,
   BROADCAST_STEPS,
   CORNER_STEPS,
+  FALLEN_MAX_RISE_SPEED,
   HABIT_REST_AFTER_ACTION_BODY_SECONDS,
   LEAP_VERTICAL_RATIO,
   LIGHT_DARKNESS_INTENSITY,
@@ -211,7 +212,7 @@ export class Broadcast {
 
   private readonly standingOrder: StandingOrderWatch | null
   /** 직전 스텝까지 넘어져 있던 출연자 id */
-  private readonly tumblingIds = new Set<string>()
+  private readonly fallenIds = new Set<string>()
 
   private rng: RngState
   private stepCount = 0
@@ -912,7 +913,7 @@ export class Broadcast {
     const falls = this.collectFalls()
     if (this.standingOrder === null) return
     const activeIds = this.cast.active().map((member) => member.def.id)
-    const fired = this.standingOrder.check({ events: this.currentEvents, falls, activeIds })
+    const fired = this.standingOrder.check({ events: this.currentEvents, falls, activeIds, performerIds: this.performerIds })
     if (fired === null) return
     const { cameraId, line } = this.standingOrder.def
     const { targetId } = fired
@@ -928,15 +929,17 @@ export class Broadcast {
     })
   }
 
-  /** 이번 스텝에 넘어지기 시작한 활동 출연자 */
+  /** 이번 스텝에 넘어진 활동 출연자. 뛰어오르거나 날아가는 동안은 세지 않는다 */
   private collectFalls(): string[] {
     const falls: string[] = []
     for (const member of this.cast.active()) {
       const { id } = member.def
-      const { tumbling } = this.cast.placement(member)
-      if (tumbling && !this.tumblingIds.has(id)) falls.push(id)
-      if (tumbling) this.tumblingIds.add(id)
-      else this.tumblingIds.delete(id)
+      const { tumbling, grounded, velocity } = this.cast.placement(member)
+      const fallen = tumbling && grounded && velocity.y < FALLEN_MAX_RISE_SPEED
+      if (fallen && !this.fallenIds.has(id)) falls.push(id)
+      if (fallen) this.fallenIds.add(id)
+      // 구르다 잠깐 떠도 일어서기 전까지는 같은 넘어짐이다
+      else if (!tumbling) this.fallenIds.delete(id)
     }
     return falls
   }

@@ -29,7 +29,12 @@ function event(kind: PhenomenonKind, intensity: EventIntensity, sourceId = 'mo')
   }
 }
 
-const seen = (events: PhenomenonEvent[], falls: string[] = [], activeIds = ACTIVE) => ({ events, falls, activeIds })
+const seen = (events: PhenomenonEvent[], falls: string[] = [], activeIds = ACTIVE) => ({
+  events,
+  falls,
+  activeIds,
+  performerIds: new Set(['rex', 'mo', 'priya']),
+})
 
 describe('조건부 지시 카드', () => {
   it.each([

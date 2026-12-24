@@ -225,6 +225,29 @@ describe('버벅임과 진행자 이탈', () => {
     expect(text()).not.toBe(first)
   })
 
+  it('정적이 이어지는 중에 수습이 끝나면 대본 줄을 버리지 않고 바로 버벅인다', () => {
+    const { runner, wait, text } = open()
+    const quiet = { silenceLevel: 2 } as const
+    wait(1, quiet)
+    const kinds = new Set<string>()
+    runner.advance(report({ ...quiet, events: [incident(2)] }))
+    for (let i = 0; i < steps(8); i++) {
+      runner.advance(report(quiet))
+      kinds.add(runner.caption()?.kind ?? 'none')
+    }
+    expect([...kinds]).toEqual(['recover', 'resume', 'stall'])
+    runner.advance(report())
+    expect(text()).toBe('둘째 줄')
+  })
+
+  it('정적 중에 새 코너가 시작되면 버벅이고, 풀리면 새 코너의 첫 줄부터 읽는다', () => {
+    const { runner, wait, text } = open()
+    wait(1, { silenceLevel: 2, cornerIndex: 1 })
+    expect(runner.caption()?.kind).toBe('stall')
+    runner.advance(report({ cornerIndex: 1 }))
+    expect(text()).toBe('새 코너 첫 줄')
+  })
+
   it('정적이 풀리면 멈춘 줄의 다음 줄로 돌아간다', () => {
     const { runner, wait, text } = open()
     wait(2, { silenceLevel: 2 })

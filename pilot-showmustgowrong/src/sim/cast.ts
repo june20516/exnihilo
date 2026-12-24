@@ -8,6 +8,7 @@ interface Placement {
   position: Vec3
   /** 몸의 위 방향 단위 벡터. 서 있으면 (0, 1, 0). */
   up: Vec3
+  velocity: Vec3
   tumbling: boolean
   grounded: boolean
 }
@@ -101,10 +102,11 @@ export class Cast {
     if (member.departedAt !== null) return member.departedAt
     const state = this.physics.actorState(member.def.id)
     if (state === undefined) throw new Error(`물리 월드에 없는 출연자입니다: ${member.def.id}`)
-    const { position, up } = state
+    const { position, up, velocity } = state
     return {
       position: { x: position.x, y: position.y, z: position.z },
       up: { x: up.x, y: up.y, z: up.z },
+      velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
       tumbling: state.tumbling,
       grounded: state.grounded,
     }
