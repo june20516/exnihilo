@@ -248,6 +248,16 @@ export const RECALL_SHOW_SECONDS = tuned('RECALL_SHOW_SECONDS')
 export const LIFE_TOP_REASON_COUNT = 3
 /** 감정·버릇 난수를 기존 난수와 분리하는 salt('life'의 ASCII). */
 export const LIFE_RNG_SALT = 0x6c696665
+
+// 코너 대본 자막(큐시트 spec 4.2). 방송 결과에는 영향이 없다
+export const SCRIPT_LINE_SECONDS = tuned('SCRIPT_LINE_SECONDS')
+export const SCRIPT_CUT_SECONDS = tuned('SCRIPT_CUT_SECONDS')
+export const SCRIPT_RECOVER_SECONDS = tuned('SCRIPT_RECOVER_SECONDS')
+export const SCRIPT_RESUME_SECONDS = tuned('SCRIPT_RESUME_SECONDS')
+export const SCRIPT_STALL_SECONDS = tuned('SCRIPT_STALL_SECONDS')
+export const SCRIPT_CUT_COOLDOWN_SECONDS = tuned('SCRIPT_CUT_COOLDOWN_SECONDS')
+/** 대본 난수를 방송 난수와 분리하는 salt('scrp'의 ASCII) */
+export const SCRIPT_RNG_SALT = 0x73637270
 /**
  * intense 큰 터짐(값이 intense 문턱 이상)에서 이 강도인 행동 emit이 INTENSE_EMIT_INTENSITY로 올라간다.
  * 한 단계 위로 올려 "참다 터진" 큰 터짐이 보통 큰 터짐보다 확실히 크게 번지게 한다(living spec 1.1의 intense 구분).

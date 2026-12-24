@@ -12,6 +12,7 @@ import type {
 } from '@/content/types'
 import type { AdEffect } from './director'
 import type { EmotionView, MoodView } from './life'
+import type { PhenomenonEvent } from './phenomena'
 import type { Vec3 } from './vec'
 
 export type BroadcastInput =
@@ -211,6 +212,20 @@ export interface BroadcastView {
   fatigue: number
   /** 큐시트에서 건 조건부 지시. 걸지 않았으면 null */
   standingOrder: { label: string; fired: boolean } | null
+}
+
+/** 한 스텝에 일어난 일. 방송을 읽기만 하는 쪽(대본 진행기)이 쓴다 */
+export interface StepReport {
+  step: number
+  phase: Phase
+  cornerIndex: 0 | 1 | 2
+  /** 이 스텝에 생긴 사건(복사본) */
+  events: PhenomenonEvent[]
+  /** 코너 시작 행동이 직접 낸 사건 id */
+  cornerEventIds: number[]
+  silenceLevel: 0 | Intensity
+  /** 무대에서 활동 중인 출연자 id(이탈자 제외) */
+  activeIds: string[]
 }
 
 export interface ChainLine {

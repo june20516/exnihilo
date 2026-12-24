@@ -15,6 +15,7 @@ import {
   STEP_SECONDS,
   WALKOUT_SECONDS,
 } from '@/content/balance'
+import { FIXTURE_HOST_LINES } from '@/test-support/fixtureHostLines'
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import type {
@@ -61,6 +62,7 @@ const quietCorner = (id: string, tag: string): CornerDef => ({
   startSummary: '시작',
   effectSummary: null,
   emotionGain: null,
+  scripts: [],
   start: { by: 'performer', tag, action: QUIET_ACTION },
 })
 
@@ -81,6 +83,7 @@ const SHOW: ShowDef = {
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: [],
+  hostLines: FIXTURE_HOST_LINES,
   corners: [
     quietCorner('first', 'host'),
     quietCorner('second', 'guest'),
@@ -1821,5 +1824,45 @@ describe('카메라별 잡힌 대상', () => {
     run(broadcast, 2)
     broadcast.view().cameraSubjects.wide?.push('mutated')
     expect(broadcast.view().cameraSubjects.wide).not.toContain('mutated')
+  })
+})
+
+describe('stepReport(대본 진행기가 읽는 보고)', () => {
+  const reportSetup: BroadcastSetup = { show: TALK_SHOW, ...LINEUP, seed: 3 }
+
+  it('stepReport를 매 스텝 읽어도 사건과 로그가 읽지 않은 방송과 같다', async () => {
+    const [read, unread] = [await Broadcast.create(reportSetup), await Broadcast.create(reportSetup)]
+    const reported: number[] = []
+    for (let i = 0; i < 1800; i++) {
+      read.step()
+      unread.step()
+      const { events } = read.stepReport()
+      reported.push(...events.map(({ id }) => id))
+      // 받은 쪽이 고쳐도 방송에 영향이 없다
+      for (const event of events) event.intensity = 3
+    }
+    expect(read.events()).toEqual(unread.events())
+    expect(read.logLines()).toEqual(unread.logLines())
+    expect(reported).toEqual(read.events().map(({ id }) => id))
+    read.dispose()
+    unread.dispose()
+  })
+
+  it('코너 시작 행동이 낸 사건을 알린다', async () => {
+    const broadcast = await Broadcast.create(reportSetup)
+    broadcast.step()
+    const { events, cornerEventIds, activeIds, cornerIndex } = broadcast.stepReport()
+    expect(cornerEventIds).toEqual(events.filter(({ sourceId, kind }) => sourceId === 'rex' && kind === 'noise').map(({ id }) => id))
+    expect(cornerEventIds).toHaveLength(1)
+    expect(activeIds).toEqual(LINEUP.performers.map(({ id }) => id))
+    expect(cornerIndex).toBe(0)
+    broadcast.dispose()
+  })
+
+  it('stepReport는 광고 스텝에서 phase가 adBreak다', async () => {
+    const broadcast = await Broadcast.create(reportSetup)
+    broadcast.step([{ type: 'ad', effects: ['reset', 'relief'] }])
+    expect(broadcast.stepReport().phase).toBe('adBreak')
+    broadcast.dispose()
   })
 })

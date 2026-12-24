@@ -186,6 +186,26 @@ export interface EmotionGain {
   factor: number
 }
 
+/** 대본 한 줄. by와 text의 {guest} 같은 토큰은 출연자 태그이고, 토큰은 그 출연자의 shortName으로 채운다 */
+export interface ScriptLine {
+  by: string
+  text: string
+}
+
+/** 사고와 정적에 진행자가 하는 말(큐시트 spec 4.2) */
+export interface HostLines {
+  /** 사고 종류별 수습 멘트 */
+  recover: Record<Exclude<PhenomenonKind, 'gaze' | 'silence'>, string[]>
+  /** 진행자 자신이 낸 사고의 수습 멘트 */
+  recoverSelf: string[]
+  /** 큰 사고를 수습한 뒤 대본으로 돌아가는 멘트 */
+  resume: string[]
+  /** 정적이 길 때 시간을 끄는 멘트 */
+  stall: string[]
+  /** 진행자가 이탈했을 때의 안내 */
+  hostGone: string
+}
+
 export interface CornerDef {
   id: string
   label: string
@@ -195,6 +215,8 @@ export interface CornerDef {
   effectSummary: string | null
   start: CornerStart
   emotionGain: EmotionGain | null
+  /** 코너 대본. 방송마다 시드로 하나를 고른다 */
+  scripts: ScriptLine[][]
 }
 
 export type StandingOrderCondition =
@@ -236,6 +258,7 @@ export interface ShowDef {
   /** 쇼 속성 태그(쇼 속성에 따라 버릇·터짐 문장이 갈린다) */
   traits: string[]
   corners: [CornerDef, CornerDef, CornerDef]
+  hostLines: HostLines
   cameras: CameraDef[]
   homeSpots: FloorPoint[]
   benchSpot: FloorPoint

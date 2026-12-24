@@ -674,6 +674,54 @@ export const TUNABLES: readonly TunableDef[] = [
     },
   ]),
 
+  ...group('대본', [
+    {
+      key: 'SCRIPT_LINE_SECONDS',
+      positive: true,
+      label: '대본 줄 시간',
+      unit: '몸 초',
+      defaultValue: 5,
+      description: '대본 자막 한 줄이 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_CUT_SECONDS',
+      label: '대본 끊김 시간',
+      unit: '몸 초',
+      defaultValue: 0.6,
+      description: '사고로 말이 잘린 자막이 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_RECOVER_SECONDS',
+      positive: true,
+      label: '수습 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 4,
+      description: '사고 뒤 진행자의 수습 멘트가 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_RESUME_SECONDS',
+      label: '복귀 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 3,
+      description: '큰 사고를 수습한 뒤 대본으로 돌아가는 멘트가 보이는 시간.',
+    },
+    {
+      key: 'SCRIPT_STALL_SECONDS',
+      positive: true,
+      label: '버벅임 멘트 시간',
+      unit: '몸 초',
+      defaultValue: 6,
+      description: '정적이 길 때 시간을 끄는 멘트가 바뀌는 간격.',
+    },
+    {
+      key: 'SCRIPT_CUT_COOLDOWN_SECONDS',
+      label: '다시 끊기지 않는 시간',
+      unit: '몸 초',
+      defaultValue: 8,
+      description: '대본이 끊긴 뒤 이 시간 동안은 강도 3 사고만 다시 끊는다.',
+    },
+  ]),
+
   ...group('화면', [
     {
       key: 'EMOTE_BODY_SECONDS',

@@ -87,6 +87,7 @@ import {
   type Phase,
   type RecentPhenomenon,
   type StaffView,
+  type StepReport,
   type TakeoverView,
 } from './engineTypes'
 import { updateGaze } from './gaze'
@@ -219,6 +220,8 @@ export class Broadcast {
   private currentPhase: Phase = 'live'
   /** 시작한 코너 수. 코너 경계 스텝이 광고 스텝이면 재개 뒤 첫 스텝에 시작한다(Ruling 36). */
   private cornersStarted = 0
+  /** 코너 시작 행동이 직접 낸 사건 id */
+  private readonly cornerEventIds: number[] = []
   private onAirCameraId: string
   /** 직전 스텝에 생겨 이번 스텝에 판정할 이벤트 */
   private pendingEvents: PhenomenonEvent[] = []
@@ -431,6 +434,21 @@ export class Broadcast {
     }
     this.score.applyAdLoss()
     this.currentPhase = this.stepCount >= BROADCAST_STEPS ? 'ended' : 'live'
+  }
+
+  /** 방금 끝낸 스텝의 보고. 상태를 바꾸지 않는다. */
+  stepReport(): StepReport {
+    // 광고로 멈춘 스텝의 사건은 아직 다음 스텝으로 넘어가지 않았다
+    const events = this.currentPhase === 'adBreak' ? this.currentEvents : this.pendingEvents
+    return {
+      step: this.stepCount,
+      phase: this.currentPhase,
+      cornerIndex: this.cornerIndex(),
+      events: events.map((event) => ({ ...event })),
+      cornerEventIds: [...this.cornerEventIds],
+      silenceLevel: this.silenceLevel(),
+      activeIds: this.cast.active().map((member) => member.def.id),
+    }
   }
 
   view(): BroadcastView {
@@ -878,11 +896,14 @@ export class Broadcast {
     this.cornersStarted += 1
     const { start } = corner
     if (start.by === 'audience') {
-      this.emitAll({ id: AUDIENCE_ID, position: this.locator.audiencePosition() }, start.emits, null)
+      const events = this.emitAll({ id: AUDIENCE_ID, position: this.locator.audiencePosition() }, start.emits, null)
+      this.cornerEventIds.push(...events.map(({ id }) => id))
       return
     }
     for (const member of this.cast.active()) {
-      if (member.def.tags.includes(start.tag)) this.executeAction(member, start.action, null)
+      if (!member.def.tags.includes(start.tag)) continue
+      const { events } = this.executeAction(member, start.action, null)
+      this.cornerEventIds.push(...events.map(({ id }) => id))
     }
   }
 

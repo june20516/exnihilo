@@ -37,8 +37,11 @@ export function eventNoun(event: PhenomenonEvent): string {
   return event.label ?? kindNoun(event.kind)
 }
 
-function applyParticle(word: string, particle: string | undefined): string {
+/** 이름에 조사를 붙인다. 이·을·와는 받침에 따라 바꾼다 */
+export function applyParticle(word: string, particle: string | undefined): string {
   switch (particle) {
+    case '이':
+      return withSubject(word)
     case '을':
       return withObject(word)
     case '와':

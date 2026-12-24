@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TunableDef } from '@/kit/tuning/tuning'
+import { FIXTURE_HOST_LINES } from '@/test-support/fixtureHostLines'
 import { fixtureColor } from '@/test-support/fixtureColor'
 import { COMMON_EMOTION_DEFS } from './emotions'
 import type {
@@ -61,6 +62,7 @@ const corner = (id: string, tag: string, action: ActionDef = { pose: 'idle', emi
   startSummary: '시작',
   effectSummary: null,
   emotionGain: null,
+  scripts: [],
   start: { by: 'performer', tag, action },
 })
 
@@ -71,6 +73,7 @@ const show: ShowDef = {
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: [],
+  hostLines: FIXTURE_HOST_LINES,
   corners: [
     corner('corner1', 'tag-a'),
     corner('corner2', 'tag-b'),
