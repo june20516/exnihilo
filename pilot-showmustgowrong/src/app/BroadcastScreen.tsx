@@ -15,13 +15,15 @@ import { BroadcastStage, type StudioBindings } from './BroadcastStage'
 import { ErrorScreen } from './ErrorScreen'
 import type { ActorCardAnchor } from './ActorCardLayer'
 import { resolveHoverTip, type HoverAnchor, type HoverTipState } from './hoverTipContent'
+import { HelpDialog } from './HelpDialog'
+import { HELP_KEYS, hotkeyPersonIds, PERSON_KEYS, useHotkeys } from './hotkeys'
 import type { InterventionTarget } from './interventionTargets'
 import { SWITCHER_KEYS } from './labels'
 import type { Slowmo } from './loopState'
 import { TrendRecorder } from './trendRecorder'
 import { ResultScreen } from './ResultScreen'
 import { focusedActorId, liveSelectedTarget, useStudioFocus } from './studioFocus'
-import { useStudioClick, type PersonHit, type StudioClickState } from './studioClick'
+import { aimDropInput, useStudioClick, type PersonHit, type StudioClickState } from './studioClick'
 import { useAimDrag } from './useAimDrag'
 import { useBroadcastLoop } from './useBroadcastLoop'
 
@@ -49,7 +51,8 @@ const LINK_CARD_OFFSET_Y = 24
  * 카드-대상 연결선을 맡고 배치는 BroadcastStage에 넘긴다.
  */
 export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
-  const loop = useBroadcastLoop(setup)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const loop = useBroadcastLoop(setup, helpOpen)
   const { view, slowmo, interventionOpen, adPanelOpen, adBreak, chainShow, send } = loop
   const { openIntervention, closeIntervention, cancelAd } = loop
   // 렌더러 effect는 출연자 배열에만 기대고 setup 객체 전체에는 기대지 않는다. 배열은 라인업 상수를 그대로
@@ -266,6 +269,20 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     () => new Set(show.cameras.filter((camera) => camera.tracking === true).map((c) => c.id)),
     [show],
   )
+  const openHelp = (): void => {
+    dismissCards()
+    setHelpOpen(true)
+  }
+  const closeHelp = useCallback(() => setHelpOpen(false), [])
+  useHotkeys(HELP_KEYS, openHelp)
+  // 개입 중 사람 키는 지시할 사람을 고른다(InterventionPanel)
+  useHotkeys(PERSON_KEYS, (index) => {
+    const cameraId = show.cameras.find((camera) => camera.tracking === true)?.id
+    const id = hotkeyPersonIds(setup)[index]
+    if (interventionOpen || cameraId === undefined || id === undefined) return
+    const input = aimDropInput({ kind: 'actor', id }, clickState, cameraId)
+    if (input !== null) send(input)
+  })
   const aimDrag = useAimDrag({
     rendererRef,
     hostRef,
@@ -378,19 +395,23 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   }
 
   return (
-    <BroadcastStage
-      view={view}
-      setup={setup}
-      controls={loop}
-      trend={trend}
-      selectedTarget={liveTarget}
-      hoverTip={hoverTip}
-      actorCard={actorCard}
-      onSelectTarget={setSelectedTarget}
-      onDirect={onDirect}
-      onBeginIntervention={beginIntervention}
-      onLayoutChanged={dismissCards}
-      studio={studio}
-    />
+    <>
+      <BroadcastStage
+        view={view}
+        setup={setup}
+        controls={loop}
+        trend={trend}
+        selectedTarget={liveTarget}
+        hoverTip={hoverTip}
+        actorCard={actorCard}
+        onSelectTarget={setSelectedTarget}
+        onDirect={onDirect}
+        onBeginIntervention={beginIntervention}
+        onOpenHelp={openHelp}
+        onLayoutChanged={dismissCards}
+        studio={studio}
+      />
+      {helpOpen && <HelpDialog setup={setup} onClose={closeHelp} />}
+    </>
   )
 }

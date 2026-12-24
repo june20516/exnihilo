@@ -613,6 +613,46 @@ test('세 배치 모두에서 송출 전환(1·2·3)과 클로즈업 드래그�
   }
 })
 
+test('사람 키로 클로즈업 대상을 바꾸고, 개입 중에는 사람 키와 지시 키로 지시한다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('2')
+  await page.keyboard.press('w')
+  await expect(page.getByTestId('on-air-label')).toContainText('대상 프리야')
+  await page.keyboard.press('Space')
+  const panel = page.getByTestId('intervention-panel')
+  await page.keyboard.press('r')
+  await expect(panel.getByTestId('target-mo')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('on-air-label')).toContainText('대상 프리야')
+  await page.keyboard.press('a')
+  await expect(panel).toBeHidden()
+  await expect(page.getByTestId('event-log')).toContainText('PD의 신호에 모')
+})
+
+test('도움말을 열면 단축키가 보이고 방송이 멈추며, 닫으면 이어진다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('Space')
+  await page.getByTestId('help-button').click()
+  const help = page.getByRole('dialog', { name: '도움말' })
+  await expect(help).toContainText('클로즈업')
+  const seconds = page.getByTestId('intervention-seconds')
+  const frozen = await seconds.textContent()
+  await page.waitForTimeout(700)
+  await expect(seconds).toHaveText(frozen ?? '')
+  await page.keyboard.press('Escape')
+  await expect(help).toBeHidden()
+  await expect(page.getByTestId('intervention-panel')).toBeVisible()
+  await expect(seconds).not.toHaveText(frozen ?? '')
+})
+
+test('송출 화면 크게에서만 큰 화면에 브라운관 효과가 깔린다', async ({ page }) => {
+  await openBroadcast(page)
+  await expect(page.getByTestId('crt')).toHaveCount(0)
+  await page.keyboard.press('l')
+  await page.keyboard.press('l')
+  await expect(page.getByTestId('program-monitor').getByTestId('crt')).toBeVisible()
+  await expect(page.getByTestId('crt')).toHaveCount(1)
+})
+
 test('개입 중 판단 카드에 지금 누르면 어떻게 될지가 보이고 Esc로 닫힌다', async ({ page }) => {
   await openBroadcast(page)
   await page.keyboard.press('Space')

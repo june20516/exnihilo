@@ -297,6 +297,7 @@ describe('BroadcastStage 생방송 화면', () => {
         onSelectTarget={noop}
         onDirect={noop}
         onBeginIntervention={noop}
+        onOpenHelp={noop}
         onLayoutChanged={noop}
         {...overrides}
       />,
@@ -414,8 +415,8 @@ describe('BroadcastStage 생방송 화면', () => {
       controls: { ...CONTROLS, slowmo: 'intervention', interventionOpen: true },
       selectedTarget: { kind: 'performer', id: 'rex' },
     })
-    expect(html).toMatch(/data-testid="target-rex"[^>]*>[^<]*<span[^>]*>⚠ 한계<\/span>/)
-    expect(html).toMatch(/data-testid="target-mo"[^>]*>[^<]*<span[^>]*>내성 \d<\/span>/)
+    expect(html).toMatch(/data-testid="target-rex"[^>]*><kbd[^>]*>Q<\/kbd> 렉스<span[^>]*>⚠ 한계<\/span>/)
+    expect(html).toMatch(/data-testid="target-mo"[^>]*><kbd[^>]*>R<\/kbd> 모<span[^>]*>내성 \d<\/span>/)
     expect(html).toMatch(/data-testid="walkout-warning"[^>]*>⚠ 빨간 테두리 지시를 내리면 렉스가 방송을 박차고 나갑니다/)
     expect(html).toMatch(/data-testid="directive-pressGuest"[^>]*data-walkout="true"/)
     // 달래기는 내성을 쓰지 않아 이탈하지 않는다
@@ -536,6 +537,7 @@ describe('BroadcastStage 생방송 화면', () => {
           onSelectTarget={noop}
           onDirect={noop}
           onBeginIntervention={noop}
+          onOpenHelp={noop}
           onLayoutChanged={onLayoutChanged}
         />,
       )
@@ -631,7 +633,8 @@ describe('BroadcastStage 생방송 화면', () => {
       const host = screen.getByTestId('studio-host')
       const monitor = screen.getByTestId('program-monitor')
       const canvases = Array.from(document.querySelectorAll('canvas'))
-      expect(canvases).toHaveLength(4)
+      // 송출 화면 하나와 미리보기 셋이 그림과 이름표를 한 장씩 갖는다
+      expect(canvases).toHaveLength(8)
       const slotOrder = () =>
         Array.from(screen.getByTestId('switcher-slots').children).map((slot) =>
           slot.getAttribute('data-testid'),

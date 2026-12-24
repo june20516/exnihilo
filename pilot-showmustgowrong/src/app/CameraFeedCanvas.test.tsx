@@ -289,4 +289,24 @@ describe('CameraFeedCanvas', () => {
     expect(strokesOfNextDraw(0)).toBe(visible)
     expect(strokesOfNextDraw(250)).toBe(hidden)
   })
+
+  it('브라운관 효과는 그림 위, 이름표 아래에 깔리고 이름표는 위층 캔버스에만 쓴다', () => {
+    const written = new Set<HTMLCanvasElement>()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      const { context } = fakeContext()
+      return new Proxy(context, {
+        get: (target, name: string) => {
+          if (name === 'fillText') written.add(this)
+          return Reflect.get(target, name)
+        },
+      }) as never
+    })
+    size = { width: 700, height: 600 }
+    render(
+      <CameraFeedCanvas view={view} camera={CAMERA} audienceZone={TALK_SHOW.audienceZone} performers={PERFORMERS} crt />,
+    )
+    const layers = [screen.getByRole('img'), screen.getByTestId('crt'), screen.getByTestId('feed-labels')]
+    expect([...(layers[0].parentElement?.children ?? [])]).toEqual(layers)
+    expect([...written]).toEqual([layers[2]])
+  })
 })

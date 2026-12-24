@@ -78,15 +78,21 @@ function errorMessage(error: unknown): string {
 /**
  * 방송 한 회를 실시간으로 돌린다. requestAnimationFrame의 timestamp로 실제 경과 시간을 재고
  * 속도 규칙은 BroadcastLoop가 맡는다. setup이 바뀌면 새 방송을 만든다(호출 쪽에서 useMemo로 고정).
+ * paused면 화면은 그대로 두고 시간만 멈춘다.
  */
-export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
+export function useBroadcastLoop(setup: BroadcastSetup, paused: boolean): BroadcastLoopControls {
   const loopRef = useRef<BroadcastLoop<BroadcastView> | null>(null)
+  const pausedRef = useRef(paused)
   const [view, setView] = useState<BroadcastView | null>(null)
   const [snapshot, setSnapshot] = useState<LoopSnapshot>(INITIAL_SNAPSHOT)
   const [caption, setCaption] = useState<Caption | null>(null)
   const [chainShow, setChainShow] = useState<ChainShow | null>(null)
   const [error, setError] = useState<BroadcastError | null>(null)
   const [result, setResult] = useState<BroadcastResult | null>(null)
+
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
 
   useEffect(() => {
     // StrictMode 이중 마운트: 먼저 만든 방송은 정리 뒤 도착하면 바로 해제한다.
@@ -116,7 +122,7 @@ export function useBroadcastLoop(setup: BroadcastSetup): BroadcastLoopControls {
     const onFrame = (timestamp: number): void => {
       const loop = loopRef.current
       if (disposed || loop === null || broadcast === null) return
-      const seconds = lastTimestamp === null ? 0 : (timestamp - lastTimestamp) / 1000
+      const seconds = lastTimestamp === null || pausedRef.current ? 0 : (timestamp - lastTimestamp) / 1000
       lastTimestamp = timestamp
       try {
         loop.frame(seconds)

@@ -4,6 +4,8 @@ import type { BroadcastInput } from '@/sim/engine'
 import type { TargetOption } from './interventionTargets'
 import { EmotionBar } from './ActorInfoCard'
 import { isCommon } from './emotionDisplay'
+import { DIRECTIVE_KEYS, useHotkeys } from './hotkeys'
+import { KeyCap } from './KeyCap'
 import { WEIGHT_LABELS, formatPercent } from './labels'
 
 /** 스태프처럼 출연자 색이 없는 대상의 카드 테두리색 */
@@ -22,10 +24,14 @@ function toleranceText(left: number): string {
 
 /**
  * 판단 카드(spec Plan B2 7절). 머리(이름·역할·대표 감정·작은 감정 막대·엇나감 확률·이어받기), 지시 카드마다
- * 번호·이름·예상 결과·지금 누르면 어떻게 될지와 비용. 마음이 없거나 스태프면 감정 칸 없이 지시만 보인다.
+ * 단축키·이름·예상 결과·지금 누르면 어떻게 될지와 비용. 마음이 없거나 스태프면 감정 칸 없이 지시만 보인다.
  * 칸(260px)보다 길면 카드 안에서 스크롤한다.
  */
 export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
+  useHotkeys(DIRECTIVE_KEYS, (index) => {
+    const directive = option.directives[index]
+    if (directive !== undefined) onDirect(directive.input)
+  })
   // 내성을 쓰는 지시는 남은 내성이 0이면 이탈로 끝난다(spec 5.3). 지시 목록 바로 위와 버튼 테두리로 알린다.
   const canWalkOut = option.directives.some((directive) => directive.walksOut)
   return (
@@ -95,7 +101,7 @@ export function TargetCard({ option, onDirect, cardRef }: TargetCardProps) {
             className={`rounded-lg border-2 ${directive.walksOut ? 'border-red-500' : 'border-slate-600'} bg-slate-800 px-2 py-1.5 text-left shadow-[0_3px_0_#020617] hover:border-amber-300 active:translate-y-0.5 active:shadow-none`}
           >
             <div className="text-sm font-bold text-slate-50">
-              {index + 1}. “{directive.label}”
+              <KeyCap>{DIRECTIVE_KEYS[index]}</KeyCap> “{directive.label}”
             </div>
             <div className="text-xs text-sky-300">→ {directive.expect}</div>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px]">

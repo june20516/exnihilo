@@ -30,6 +30,7 @@ interface TopBandProps {
   alertGauge: GaugeKind | null
   layout: LayoutMode
   onLayoutChange(mode: LayoutMode): void
+  onOpenHelp(): void
   /** 내 연쇄의 합계가 날아와 꽂히는 칸 */
   viewersRef?: Ref<HTMLElement>
   /** 합계가 방금 꽂혔는가. 시청자 수가 금색으로 튀어 오른다 */
@@ -46,6 +47,7 @@ export function TopBand({
   alertGauge,
   layout,
   onLayoutChange,
+  onOpenHelp,
   viewersRef,
   chainLanded = false,
 }: TopBandProps) {
@@ -107,6 +109,16 @@ export function TopBand({
         <span className="text-xl leading-tight">{corner.label}</span>
       </div>
       <LayoutToggle mode={layout} onSelect={onLayoutChange} />
+      <button
+        type="button"
+        data-testid="help-button"
+        aria-label="도움말"
+        title="도움말 (H)"
+        onClick={onOpenHelp}
+        className="h-9 w-9 shrink-0 rounded-lg border-2 border-slate-500 bg-slate-800 text-lg font-black text-slate-100 hover:border-amber-300"
+      >
+        ?
+      </button>
     </header>
   )
 }

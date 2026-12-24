@@ -36,6 +36,7 @@ describe('OnAirColumn 카메라 칸', () => {
         caption={{ kind: 'script', speakerId: 'rex', text: '안녕하십니까' }}
         show={TALK_SHOW}
         performers={PERFORMERS}
+        hotkeyIds={[...PERFORMERS.keys()]}
         onSwitch={handlers.onSwitch ?? vi.fn()}
         onAimDragStart={handlers.onAimDragStart}
         actions={null}

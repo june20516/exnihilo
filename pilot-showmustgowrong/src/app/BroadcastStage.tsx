@@ -11,6 +11,7 @@ import { CornerTitle } from './CornerTitle'
 import { HoverTip } from './HoverTip'
 import { sourceName, type HoverTipState } from './hoverTipContent'
 import { EventLog, TOP_BAND_HEIGHT, TopBand } from './Hud'
+import { hotkeyPersonIds } from './hotkeys'
 import { InterventionPanel } from './InterventionPanel'
 import type { InterventionTarget } from './interventionTargets'
 import { GAUGE_LABELS } from './labels'
@@ -60,6 +61,7 @@ export interface BroadcastStageProps {
    * 컨테이너가 이때 카드를 닫는다.
    */
   onLayoutChanged(mode: LayoutMode): void
+  onOpenHelp(): void
   studio?: StudioBindings
 }
 
@@ -94,6 +96,7 @@ export function BroadcastStage({
   onDirect,
   onBeginIntervention,
   onLayoutChanged,
+  onOpenHelp,
   studio,
 }: BroadcastStageProps) {
   const { show } = setup
@@ -132,6 +135,7 @@ export function BroadcastStage({
   }
   useLayoutHotkey(() => changeLayout(nextLayout(layout)))
   const grid = LAYOUT_GRIDS[layout]
+  const hotkeyIds = hotkeyPersonIds(setup)
   const cardActor = actorCard === null ? undefined : view?.actors.find((actor) => actor.id === actorCard.actorId)
   const cardPerformer = actorCard === null ? undefined : performers.get(actorCard.actorId)
   const cardShown = actorCard !== null && cardActor !== undefined && cardPerformer !== undefined
@@ -151,6 +155,7 @@ export function BroadcastStage({
             alertGauge={alertGauge}
             layout={layout}
             onLayoutChange={changeLayout}
+            onOpenHelp={onOpenHelp}
             viewersRef={viewersRef}
             chainLanded={chainShow?.phase === 'landed'}
           />
@@ -183,6 +188,7 @@ export function BroadcastStage({
                 staff={setup.staff}
                 cameras={show.cameras}
                 nameOf={(id) => sourceName(id, { ...setup, show })}
+                hotkeyIds={hotkeyIds}
                 selected={selectedTarget}
                 onSelect={onSelectTarget}
                 onDirect={onDirect}
@@ -243,6 +249,7 @@ export function BroadcastStage({
             show={show}
             caption={controls.caption}
             performers={performers}
+            hotkeyIds={hotkeyIds}
             onSwitch={(cameraId) => controls.send({ type: 'switch', cameraId })}
             onAimDragStart={studio?.onAimDragStart}
             previews={grid.previews}
