@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 바스케스: 허세 가득한 옛날 마술사. 실패도 마술의 일부라고 우긴다 */
 export const VASQUEZ_LINES: PersonLines = {
+  speech: 'grand',
   corners: {
     opening: {
       open: '신사 숙녀 여러분, 위대한 이 몸이 나타났도다!',

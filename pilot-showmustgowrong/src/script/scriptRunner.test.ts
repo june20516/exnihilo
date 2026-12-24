@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STEP_SECONDS } from '@/content/balance'
 import { TALK_SHOW } from '@/content/talkShow'
-import type { CornerDef, EventIntensity, PerformerDef, PhenomenonKind, ScriptLine, ShowDef } from '@/content/types'
+import type { CornerDef, EventIntensity, PerformerDef, PersonLines, PhenomenonKind, ScriptLine, ShowDef } from '@/content/types'
 import type { StepReport } from '@/sim/engineTypes'
 import type { PhenomenonEvent } from '@/sim/phenomena'
 import { fixtureColor } from '@/test-support/fixtureColor'
@@ -295,6 +295,24 @@ describe('사람 줄', () => {
     for (let i = 0; i < 3; i++) read()
     expect(texts.slice(0, 2).sort()).toEqual(['둘', '하나'])
     expect(texts[2]).toBe('끝')
+  })
+
+  it('공통 줄도 앉은 사람의 말투로 말한다', () => {
+    const line: ScriptLine = {
+      by: 'host',
+      text: '{guest} 씨, 반갑습니다',
+      styles: { casual: '{guest}, 반가워', shout: '{guest}! 반갑다!', grand: '{guest}, 반갑소' },
+    }
+    const spokenBy = (speech: PersonLines['speech']) => {
+      const lines = { ...FIXTURE_LINES, speech }
+      const { read, texts } = openWith([line], [{ ...talker('rex', '렉스', 'host'), lines }, PERFORMERS[1]])
+      read()
+      return texts[0]
+    }
+    expect(spokenBy('polite')).toBe('오카포 씨, 반갑습니다')
+    expect(spokenBy('casual')).toBe('오카포, 반가워')
+    expect(spokenBy('shout')).toBe('오카포! 반갑다!')
+    expect(spokenBy('grand')).toBe('오카포, 반갑소')
   })
 
   it('상황이 적힌 칸은 그 상황의 말과 언제든 되는 말에서만 고른다', () => {

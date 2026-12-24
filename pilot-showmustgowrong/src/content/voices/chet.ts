@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 쳇: 느긋한 전직 스턴트맨. 아픈 얘기를 날씨 얘기처럼 한다 */
 export const CHET_LINES: PersonLines = {
+  speech: 'casual',
   corners: {
     opening: {
       open: '시작하지. 비상구는 저쪽, 나는 이쪽으로 떨어질게.',

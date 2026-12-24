@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 렉스: 자기애 넘치는 전직 앵커. 정중한 말투로 자기 자랑을 한다 */
 export const REX_LINES: PersonLines = {
+  speech: 'polite',
   corners: {
     opening: {
       open: '안녕하십니까! 오늘도 이 얼굴을 기다리셨죠?',

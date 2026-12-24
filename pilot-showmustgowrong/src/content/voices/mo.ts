@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 모: 링 습관이 남은 레슬러. 짧게 외치는 반말이고 속은 여리다 */
 export const MO_LINES: PersonLines = {
+  speech: 'shout',
   corners: {
     opening: {
       open: '산이 왔다! 방송, 시작이다!',

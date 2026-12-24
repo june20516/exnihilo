@@ -17,6 +17,7 @@ import { castLineup } from './seats'
 import { actionOnly } from '@/test-support/fixtureEffect'
 import { TALK_SHOW, TALK_SHOW_TEMPLATE } from './talkShow'
 import type { ActionDef, PerformerDef, PersonLines, PhenomenonKind, Trigger } from './types'
+import { sharedTexts } from '@/script/scriptText'
 import { validateShow } from './validate'
 
 const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
@@ -244,14 +245,20 @@ describe('토크쇼 콘텐츠', () => {
       }
     })
 
+    it('공통 줄은 말투마다 있고, 누가 읽어도 같은 사연만 하나로 쓴다', () => {
+      const plain = scriptLines.flatMap((line) => ('text' in line && line.styles === undefined ? [line.text] : []))
+      for (const text of plain) expect(text).toMatch(/^".*"$/)
+    })
+
     it('공통 줄은 특정인에게만 맞는 말을 쓰지 않는다', () => {
       for (const line of scriptLines) {
-        if ('text' in line) expect(line.text).not.toMatch(/박사님|선수|할머니/)
+        if (!('text' in line)) continue
+        for (const text of sharedTexts(line)) expect(text).not.toMatch(/박사님|선수|할머니/)
       }
     })
 
     it('같은 줄이 두 번 나오지 않는다', () => {
-      const shared = scriptLines.flatMap((line) => ('text' in line ? [line.text] : []))
+      const shared = scriptLines.flatMap((line) => ('text' in line ? sharedTexts(line) : []))
       const own = EVERYONE.flatMap(({ lines }) => (lines === undefined ? [] : allTexts(lines)))
       const texts = [...shared, ...own]
       expect(texts.filter((text, index) => texts.indexOf(text) !== index)).toEqual([])

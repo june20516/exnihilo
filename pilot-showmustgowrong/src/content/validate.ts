@@ -1,6 +1,6 @@
 import { validateTunables, type TunableDef } from '@/kit/tuning/tuning'
 import type { FloorPoint } from '@/sim/vec'
-import { fillScriptText, SCRIPT_TOKEN } from '@/script/scriptText'
+import { fillScriptText, SCRIPT_TOKEN, sharedTexts } from '@/script/scriptText'
 import { STEP_SECONDS, STUDIO_DEPTH, STUDIO_WIDTH } from './balance'
 import { TEMPLATE_TOKEN } from './templateTokens'
 import { TUNABLES } from './tuning'
@@ -355,7 +355,8 @@ function checkScripts(show: ShowDef, performers: PerformerDef[]): string[] {
     for (const script of scripts) {
       if (script.length === 0) errors.push(`대본 오류: 빈 대본 (${id})`)
       for (const line of script) {
-        if ('text' in line) checkText(line.text, id, SEATS)
+        if (!('text' in line)) continue
+        for (const text of sharedTexts(line)) checkText(text, id, SEATS)
       }
     }
   }

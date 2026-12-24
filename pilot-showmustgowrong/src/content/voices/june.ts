@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 준: 40년 애청자 할머니. 느긋한 말투로 옛날얘기와 손주 자랑을 한다 */
 export const JUNE_LINES: PersonLines = {
+  speech: 'casual',
   corners: {
     opening: {
       open: '아이고, 불이 켜졌네. 다들 저녁은 먹었수?',

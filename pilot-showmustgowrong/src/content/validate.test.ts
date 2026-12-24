@@ -432,6 +432,13 @@ describe('validateShow', () => {
       expect(cornerErrors(scripted(line('{guest:은} 안녕')))).toContain('대본 오류: 모르는 토큰 {guest:은} (corner1)')
     })
 
+    it('말투마다 쓴 줄도 똑같이 본다', () => {
+      const styles = { casual: '안녕', shout: '{nobody}! 안녕!', grand: '안녕하오' }
+      expect(cornerErrors(scripted({ by: 'host', text: '안녕하세요', styles }))).toContain(
+        '대본 오류: 모르는 토큰 {nobody} (corner1)',
+      )
+    })
+
     it('비어 있는 멘트와 토큰이 든 대사는 누구의 무엇인지 알린다', () => {
       const lineErrors = (lines: PersonLines) =>
         validateShow(show, [makePerformer('a', { lines })], [makeStaff()], equipment)

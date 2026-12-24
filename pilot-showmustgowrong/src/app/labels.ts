@@ -54,7 +54,7 @@ export const AD_EFFECTS: readonly AdEffect[] = ['relief', 'reset', 'setup']
 export const AD_EFFECT_LABELS: Record<AdEffect, { title: string; description: string }> = {
   relief: { title: '수위 정리', description: '모든 수위 게이지를 내린다' },
   reset: { title: '재정비', description: '출연자 위치·감정과 누적 피로를 초기화한다' },
-  setup: { title: '외적 세팅', description: '대기 게스트를 무대에 투입한다' },
+  setup: { title: '외적 세팅', description: '대기 출연자를 무대에 투입한다' },
 }
 
 /** 카메라 스위처 키(Ruling 26: 1, 2, 3 = wide, close, audienceCam). */

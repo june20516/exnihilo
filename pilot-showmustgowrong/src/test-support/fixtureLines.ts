@@ -2,6 +2,7 @@ import type { PersonLines } from '@/content/types'
 
 /** 시험용 대사. 종류마다 문구가 달라 어떤 멘트가 나왔는지 알 수 있다 */
 export const FIXTURE_LINES: PersonLines = {
+  speech: 'polite',
   corners: {},
   recover: {
     noise: ['소음 수습'],

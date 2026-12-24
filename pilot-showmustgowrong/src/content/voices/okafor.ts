@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 오카포: 온라인 학위를 산 자칭 권위자. 무엇이든 학술 용어로 포장한다 */
 export const OKAFOR_LINES: PersonLines = {
+  speech: 'polite',
   corners: {
     opening: {
       open: '학술적으로 말해, 방송이 시작되었습니다.',

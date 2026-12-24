@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 프리야: 웃음을 못 참는 코미디언. 가볍게 찌르고 자기도 웃는다 */
 export const PRIYA_LINES: PersonLines = {
+  speech: 'polite',
   corners: {
     opening: {
       open: '안녕하세요! 아직 안 웃었어요. 푸흡, 방금 끝났네요.',

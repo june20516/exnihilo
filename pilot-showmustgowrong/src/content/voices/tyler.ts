@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 타일러: 예의 바르고 겁 많은 20대 아이돌. 소속사 눈치를 본다 */
 export const TYLER_LINES: PersonLines = {
+  speech: 'polite',
   corners: {
     opening: {
       open: '안, 안녕하세요! 타일러입니다! 저 혼자예요?',

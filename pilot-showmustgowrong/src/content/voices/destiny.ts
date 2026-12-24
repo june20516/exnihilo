@@ -2,6 +2,7 @@ import type { PersonLines } from '../types'
 
 /** 데스티니: 분량에 목숨 거는 리얼리티 스타. 말끝마다 자기 얘기로 돌린다 */
 export const DESTINY_LINES: PersonLines = {
+  speech: 'polite',
   corners: {
     opening: {
       open: '자기들, 나 왔어! 오늘 방송 제목은 나야.',

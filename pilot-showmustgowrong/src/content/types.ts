@@ -105,6 +105,9 @@ export const PERSONAL_TAGS = [ATHLETE_TAG] as const
 /** 대본마다 상황이 다른 코너의 상황. 즉석 개그는 병원과 엘리베이터, 관객 사연은 화분과 재미없는 상사다 */
 export type ScriptTopic = 'hospital' | 'elevator' | 'plant' | 'badJokes'
 
+/** 말투. 존댓말, 편한 반말, 짧게 외치는 말, 옛날 말투(하오체) */
+export type SpeechStyle = 'polite' | 'casual' | 'shout' | 'grand'
+
 /** 한 코너에서 이 사람이 하는 말 */
 export interface CornerLines {
   /** MC일 때 코너를 여는 말 */
@@ -117,6 +120,8 @@ export interface CornerLines {
 
 /** 사람이 갖는 대사. 어느 자리에 앉아도 자기 말투로 말한다. 토큰을 쓰지 않는다 */
 export interface PersonLines {
+  /** 누가 앉든 같은 줄을 어떤 말투로 읽는가 */
+  speech: SpeechStyle
   /** 코너 id별 대사 */
   corners: Record<string, CornerLines>
   /** MC일 때 사고 종류별 수습 멘트 */
@@ -240,10 +245,16 @@ export interface EmotionGain {
   factor: number
 }
 
+/** 존댓말이 아닌 말투로 쓴 같은 줄 */
+export type StyledTexts = Record<Exclude<SpeechStyle, 'polite'>, string>
+
 /** 누가 앉든 같은 줄. text의 {guest} 같은 토큰은 그 자리 출연자의 shortName으로 채운다 */
 export interface SharedLine {
   by: Seat
+  /** 존댓말 */
   text: string
+  /** 다른 말투. 사연처럼 누가 읽어도 같은 글이면 없다 */
+  styles?: StyledTexts
 }
 
 /** 그 자리에 앉은 사람이 자기 대사로 채우는 칸. open은 코너를 여는 말, say는 아직 안 한 말 하나다 */

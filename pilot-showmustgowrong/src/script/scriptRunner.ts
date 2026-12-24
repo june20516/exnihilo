@@ -16,7 +16,7 @@ import type { OwnLine, PerformerDef, PersonLines, ScriptLine, Seat, ShowDef } fr
 import { createRng, forkSeed, nextInt, type RngState } from '@/kit/rng'
 import type { StepReport } from '@/sim/engineTypes'
 import type { PhenomenonEvent } from '@/sim/phenomena'
-import { fillScriptText } from './scriptText'
+import { fillScriptText, textInStyle } from './scriptText'
 
 export type CaptionKind = 'script' | 'cut' | 'recover' | 'resume' | 'stall' | 'system'
 
@@ -202,7 +202,7 @@ export class ScriptRunner {
     const text =
       'own' in line
         ? this.ownLine(speaker, line)
-        : fillScriptText(line.text, (seat) => this.speakerOf(seat)?.shortName ?? null)
+        : fillScriptText(textInStyle(line, speaker.lines?.speech ?? 'polite'), (seat) => this.speakerOf(seat)?.shortName ?? null)
     return text === null ? null : { kind: 'script', speakerId: speaker.id, text }
   }
 
