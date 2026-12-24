@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { LINEUP } from '@/content/lineup'
-import { TALK_SHOW } from '@/content/talkShow'
+import { stageShow, type CueSheet } from '@/content/cueSheet'
+import { STANDING_ORDERS } from '@/content/standingOrders'
+import { TALK_SHOW_TEMPLATE } from '@/content/talkShow'
 import { TUNABLES, TUNING, TUNING_CONSTRAINTS, TUNING_STORAGE_KEY } from '@/content/tuning'
 import { browserStorage } from '@/content/tuningSource'
 import {
@@ -12,10 +14,25 @@ import {
 } from '@/kit/tuning'
 import type { BroadcastSetup } from '@/sim/engine'
 import { BroadcastScreen } from './BroadcastScreen'
+import { CueSheetScreen } from './CueSheetScreen'
+import {
+  cueSheetStorage,
+  loadCueSheet,
+  markTuningReloaded,
+  saveCueSheet,
+  takeTuningReloaded,
+} from './cueSheetStorage'
 
-interface Run {
-  id: number
-  seed: number
+const RELOADED_NOTICE = '바뀐 조정값을 불러왔습니다'
+
+/** 짜 둔 큐시트로 방송할 준비를 한다. 고른 id는 준비 화면과 저장소가 이미 확인했다 */
+function broadcastSetup(sheet: CueSheet): BroadcastSetup {
+  return {
+    show: stageShow(TALK_SHOW_TEMPLATE, sheet.corners),
+    ...LINEUP,
+    seed: nextSeed(),
+    standingOrder: STANDING_ORDERS.find(({ id }) => id === sheet.standingOrderId),
+  }
 }
 
 /** URL의 ?seed=정수로 시드를 고정한다(테스트와 재현용). 없으면 null. */
@@ -42,26 +59,48 @@ function tuningNeedsReload(storage: TuningStorage | null): boolean {
   return hasPendingValues(TUNABLES, next, TUNING.values)
 }
 
+/** 방송 시작에서 조정값 때문에 다시 불러온 페이지인가. 표시를 지우므로 모듈을 불러올 때 한 번만 읽는다 */
+const TUNING_WAS_RELOADED = takeTuningReloaded(cueSheetStorage())
+
 export default function App() {
-  const [run, setRun] = useState<Run>(() => ({ id: 0, seed: nextSeed() }))
+  const sheetStorage = useMemo(() => cueSheetStorage(), [])
+  const [sheet, setSheet] = useState(() => loadCueSheet(sheetStorage, TALK_SHOW_TEMPLATE, STANDING_ORDERS))
+  const [notice, setNotice] = useState<string | null>(TUNING_WAS_RELOADED ? RELOADED_NOTICE : null)
+  /** 방송 중이면 그 방송의 준비물, 큐시트를 짜는 중이면 null */
+  const [setup, setSetup] = useState<BroadcastSetup | null>(null)
   const [tuningOpen, setTuningOpen] = useTuningHotkey(TUNING_HAS_PROBLEM)
   const tuningStorage = useMemo(() => browserStorage(), [])
   const closeTuning = useCallback(() => setTuningOpen(false), [setTuningOpen])
-  const setup = useMemo<BroadcastSetup>(
-    () => ({ show: TALK_SHOW, ...LINEUP, seed: run.seed }),
-    [run],
-  )
-  const restart = (): void => {
-    // 다시 불러와도 주소(?seed= 등)는 그대로라 같은 시드 규칙으로 시작한다
+  const start = (next: CueSheet): void => {
+    saveCueSheet(sheetStorage, next)
+    setSheet(next)
+    setNotice(null)
     if (tuningNeedsReload(tuningStorage)) {
+      markTuningReloaded(sheetStorage)
       window.location.reload()
       return
     }
-    setRun((current) => ({ id: current.id + 1, seed: nextSeed() }))
+    setSetup(broadcastSetup(next))
+  }
+  const restart = (): void => {
+    // 다시 불러와도 큐시트는 탭 저장소에 있고 주소(?seed= 등)도 그대로다
+    if (tuningNeedsReload(tuningStorage)) window.location.reload()
+    else setSetup(null)
   }
   return (
     <>
-      <BroadcastScreen key={run.id} setup={setup} onRestart={restart} />
+      {setup === null ? (
+        <CueSheetScreen
+          template={TALK_SHOW_TEMPLATE}
+          orders={STANDING_ORDERS}
+          performers={LINEUP.performers}
+          initial={sheet}
+          notice={notice}
+          onStart={start}
+        />
+      ) : (
+        <BroadcastScreen setup={setup} onRestart={restart} />
+      )}
       {tuningOpen && (
         <TuningPanel
           defs={TUNABLES}
