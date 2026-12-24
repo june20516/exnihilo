@@ -12,6 +12,7 @@ import {
 } from '@/content/balance'
 import type {
   EmotionDef,
+  EmotionGain,
   EmotionId,
   EmotionThresholds,
   MindDef,
@@ -110,6 +111,11 @@ function isSituationActive(
   }
 }
 
+/** 새로 쌓이는 양에 곱할 코너 배율. 줄어드는 양이나 다른 감정이면 1이다 */
+function gainFactor(gain: EmotionGain | null, emotion: EmotionId, amount: number): number {
+  return gain !== null && gain.emotion === emotion && amount > 0 ? gain.factor : 1
+}
+
 type SituationSensitivity = Extract<SensitivityDef, { on: 'situation' }>
 
 /** 출연자 한 명의 감정 상태. 난수를 쓰지 않으며 시간은 스텝으로 받는다. */
@@ -129,7 +135,8 @@ export class Mind {
     this.lastStep = step
   }
 
-  perceive(event: PhenomenonEvent, targetsSelf: boolean, step: number): void {
+  /** 사건을 느낀다. gain은 지금 코너의 감정 배율이다 */
+  perceive(event: PhenomenonEvent, targetsSelf: boolean, step: number, gain: EmotionGain | null = null): void {
     for (const sensitivity of this.def.sensitivities) {
       if (sensitivity.on !== 'event' || sensitivity.kind !== event.kind) continue
       if (sensitivity.scope === 'targetsSelf' && !targetsSelf) continue
@@ -146,7 +153,8 @@ export class Mind {
       const amount =
         sensitivity.amount *
         INTENSITY_EMOTION_FACTOR[event.intensity] *
-        this.repeatMultiplier(sameReasons.length)
+        this.repeatMultiplier(sameReasons.length) *
+        gainFactor(gain, sensitivity.emotion, sensitivity.amount)
       this.addDecaying(
         sensitivity.emotion,
         { type: 'event', event },
@@ -176,15 +184,15 @@ export class Mind {
     return true
   }
 
-  /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다 */
-  advance(situations: ActiveSituations, step: number): StageChange[] {
+  /** 마지막 advance부터 step까지 이유를 갱신하고 단계를 다시 정한다. 바뀐 단계만 돌려준다. gain은 지금 코너의 감정 배율이다 */
+  advance(situations: ActiveSituations, step: number, gain: EmotionGain | null = null): StageChange[] {
     const showMinutes = Math.max(
       0,
       stepsToShowSeconds(step - this.lastStep, this.show) / SECONDS_PER_MINUTE,
     )
     this.lastStep = Math.max(this.lastStep, step)
     this.updateDecaying(step)
-    this.updateSituations(situations, showMinutes)
+    this.updateSituations(situations, showMinutes, gain)
     return this.updateStages(step)
   }
 
@@ -342,6 +350,7 @@ export class Mind {
   private updateSituations(
     situations: ActiveSituations,
     showMinutes: number,
+    gain: EmotionGain | null,
   ): void {
     const handled = new Set<string>()
     for (const sensitivity of this.def.sensitivities) {
@@ -350,7 +359,7 @@ export class Mind {
       const id = `${sensitivity.emotion}/${key}`
       if (handled.has(id)) continue
       handled.add(id)
-      this.updateSituation(sensitivity, key, situations, showMinutes)
+      this.updateSituation(sensitivity, key, situations, showMinutes, gain)
     }
   }
 
@@ -359,6 +368,7 @@ export class Mind {
     key: string,
     situations: ActiveSituations,
     showMinutes: number,
+    gain: EmotionGain | null,
   ): void {
     const existing = this.reasons.find(
       (reason) =>
@@ -368,14 +378,15 @@ export class Mind {
         reason.source.key === key,
     )
     if (isSituationActive(sensitivity.situation, situations)) {
-      const gain = sensitivity.perShowMinute * showMinutes
+      const { emotion, perShowMinute } = sensitivity
+      const rise = perShowMinute * showMinutes * gainFactor(gain, emotion, perShowMinute)
       if (existing) {
-        existing.amount = Math.min(SITUATION_CAP, existing.amount + gain)
-      } else if (gain > 0) {
+        existing.amount = Math.min(SITUATION_CAP, existing.amount + rise)
+      } else if (rise > 0) {
         this.reasons.push({
-          emotion: sensitivity.emotion,
+          emotion,
           source: { type: 'situation', key, label: sensitivity.label },
-          amount: Math.min(SITUATION_CAP, gain),
+          amount: Math.min(SITUATION_CAP, rise),
           decay: null,
         })
       }

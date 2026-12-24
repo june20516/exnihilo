@@ -369,6 +369,16 @@ export function validateShow(
     for (const emit of emits) checkTarget(emit.target, `코너 ${id}`)
     if (start.by === 'performer' && start.action.move) checkTarget(start.action.move.toward, `코너 ${id}`)
   }
+  const knownEmotions = new Set<string>([
+    ...COMMON_EMOTIONS,
+    ...performers.flatMap((performer) => performer.mind?.emotions.map(({ id }) => id) ?? []),
+  ])
+  for (const { id, emotionGain } of show.corners) {
+    if (emotionGain === null) continue
+    const { emotion, factor } = emotionGain
+    if (!knownEmotions.has(emotion)) errors.push(`코너 배율 오류: 없는 감정 ${emotion} (${id})`)
+    if (!(factor > 0)) errors.push(`코너 배율 오류: ${factor} (${id})`)
+  }
   const checkReactions = (reactions: ReactionDef[], owner: string) => {
     for (const reaction of reactions) {
       const { chance } = reaction

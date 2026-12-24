@@ -60,6 +60,7 @@ const corner = (id: string, tag: string, action: ActionDef = { pose: 'idle', emi
   label: id,
   startSummary: '시작',
   effectSummary: null,
+  emotionGain: null,
   start: { by: 'performer', tag, action },
 })
 
@@ -397,6 +398,16 @@ describe('validateShow', () => {
       emits: [{ kind: 'anger', intensity: 1, target: { tag: 'nobody' } }],
     }
     expect(cornerErrors(corner('corner1', 'tag-a', action))).toContain('알 수 없는 태그: nobody (코너 corner1)')
+  })
+
+  it('없는 감정이나 0 이하 배율은 오류', () => {
+    const gained = (emotion: string, factor: number): CornerDef => ({
+      ...corner('corner1', 'tag-a'),
+      emotionGain: { emotion, factor },
+    })
+    expect(cornerErrors(gained('irritation', 1.5))).toEqual([])
+    expect(cornerErrors(gained('envy', 1.5))).toContain('코너 배율 오류: 없는 감정 envy (corner1)')
+    expect(cornerErrors(gained('irritation', 0))).toContain('코너 배율 오류: 0 (corner1)')
   })
 
   describe('스튜디오 밖 좌표', () => {

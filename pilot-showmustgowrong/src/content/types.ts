@@ -180,6 +180,12 @@ export type CornerStart =
   | { by: 'performer'; tag: string; action: ActionDef }
   | { by: 'audience'; emits: EmitDef[] }
 
+/** 코너가 진행되는 동안 그 감정이 새로 쌓이는 양에 곱하는 배율 */
+export interface EmotionGain {
+  emotion: EmotionId
+  factor: number
+}
+
 export interface CornerDef {
   id: string
   label: string
@@ -188,6 +194,7 @@ export interface CornerDef {
   /** 큐시트 카드의 "코너 내내" 한 줄. 효과가 없으면 null */
   effectSummary: string | null
   start: CornerStart
+  emotionGain: EmotionGain | null
 }
 
 /** 자동 PD가 쓰는 컷 규칙. 카메라 id는 ShowDef.cameras 안에 있어야 한다. */

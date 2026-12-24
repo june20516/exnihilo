@@ -21,6 +21,7 @@ import type {
   ActionDef,
   BurstAction,
   EmotionDef,
+  EmotionGain,
   EmotionId,
   HabitDef,
   MindDef,
@@ -63,6 +64,8 @@ export interface LifeContext {
   members: readonly LifeMember[]
   /** 로그에 마지막으로 줄이 새로 생긴 스텝(재촉 판정용). 묶여 repeat만 오른 것은 치지 않는다(Ruling 14) */
   lastLineStep: number
+  /** 지금 코너의 감정 배율 */
+  gain?: EmotionGain | null
 }
 
 export type { HabitTargetResolved }
@@ -249,12 +252,13 @@ export class StudioLife {
     events: readonly PhenomenonEvent[],
     perceivers: readonly Perceiver[],
     step: number,
+    gain: EmotionGain | null = null,
   ): void {
     for (const event of events) {
       for (const perceiver of perceivers) {
         const actor = this.actors.get(perceiver.id)
         if (!actor || !perceives(event, perceiver)) continue
-        actor.mind.perceive(event, targetsSelf(event, perceiver.id), step)
+        actor.mind.perceive(event, targetsSelf(event, perceiver.id), step, gain)
         if (event.targetId === perceiver.id && hasResponder(actor.def.habits, event)) {
           actor.pendingResponse = event
         }
@@ -386,7 +390,7 @@ export class StudioLife {
         nearTags: member.nearTags,
         showTraits: this.show.traits,
       }
-      for (const change of actor.mind.advance(situations, context.step)) {
+      for (const change of actor.mind.advance(situations, context.step, context.gain)) {
         if (change.to <= change.from || change.to === 0) continue
         this.stageEntries.push({ step: context.step, actorId: member.id, emotion: change.emotion, stage: change.to })
         const emotion = this.emotionDef(actor, change.emotion)

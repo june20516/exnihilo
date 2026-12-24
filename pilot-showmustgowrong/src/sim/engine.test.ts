@@ -60,6 +60,7 @@ const quietCorner = (id: string, tag: string): CornerDef => ({
   label: id,
   startSummary: '시작',
   effectSummary: null,
+  emotionGain: null,
   start: { by: 'performer', tag, action: QUIET_ACTION },
 })
 

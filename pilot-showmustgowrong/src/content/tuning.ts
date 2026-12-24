@@ -485,6 +485,25 @@ export const TUNABLES: readonly TunableDef[] = [
     },
   ]),
 
+  ...group('코너', [
+    {
+      key: 'CORNER_GAIN_FAST',
+      positive: true,
+      label: '빨리 쌓이는 코너 배율',
+      unit: '배',
+      defaultValue: 1.5,
+      description: '팔씨름(흥분)·폭로 토크(짜증)·관객 사연(불안) 동안 그 감정이 새로 쌓이는 양에 곱한다.',
+    },
+    {
+      key: 'CORNER_GAIN_SLOW',
+      positive: true,
+      label: '천천히 쌓이는 코너 배율',
+      unit: '배',
+      defaultValue: 0.6,
+      description: '즉석 개그 동안 지루함이 새로 쌓이는 양에 곱한다.',
+    },
+  ]),
+
   ...group('광고', [
     {
       key: 'AD_BREAK_REAL_SECONDS',

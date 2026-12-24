@@ -9,7 +9,7 @@ import {
 } from '@/content/balance'
 import { COMMON_EMOTION_DEFS } from '@/content/emotions'
 import { TALK_SHOW } from '@/content/talkShow'
-import type { EventIntensity, MindDef, SensitivityDef } from '@/content/types'
+import type { EmotionGain, EventIntensity, MindDef, SensitivityDef } from '@/content/types'
 import { showSecondsToSteps, showTimeScale } from './showClock'
 import { Mind, type ActiveSituations } from './emotion'
 import type { PhenomenonEvent } from './phenomena'
@@ -564,5 +564,45 @@ describe('정의 덮어쓰기', () => {
     expect(mind.value('irritation')).toBe(100)
     mind.addDirective({ emotion: 'irritation', amount: -400 }, 'y', 0)
     expect(mind.value('irritation')).toBe(0)
+  })
+})
+
+describe('코너 배율(큐시트 spec 2.3)', () => {
+  const FAST: EmotionGain = { emotion: 'irritation', factor: 1.5 }
+  const noise = (amount: number, emotion = 'irritation'): SensitivityDef => ({
+    emotion,
+    on: 'event',
+    kind: 'noise',
+    scope: 'perceived',
+    amount,
+  })
+
+  it('배율은 그 감정의 새 사건 이유에만 곱한다', () => {
+    const mind = makeMind({ sensitivities: [noise(20), noise(20, 'anxiety')] })
+    mind.perceive(makeEvent(), false, 0, FAST)
+    expect(mind.value('irritation')).toBeCloseTo(30)
+    expect(mind.value('anxiety')).toBeCloseTo(20)
+  })
+
+  it('배율은 상황 이유의 늘어나는 양에만 곱하고 빠지는 양은 그대로다', () => {
+    const [plain, fast] = [0, 1].map(() => makeMind({ sensitivities: [OFF_SCREEN] }))
+    const rise = 20 * STEPS_PER_SECOND
+    plain.advance(OFF_AIR, rise)
+    fast.advance(OFF_AIR, rise, FAST)
+    expect(fast.value('irritation')).toBeCloseTo(plain.value('irritation') * 1.5)
+
+    const before = { plain: plain.value('irritation'), fast: fast.value('irritation') }
+    plain.advance(IDLE, rise + STEPS_PER_SECOND)
+    fast.advance(IDLE, rise + STEPS_PER_SECOND, FAST)
+    expect(before.fast - fast.value('irritation')).toBeCloseTo(before.plain - plain.value('irritation'))
+  })
+
+  it('음수 민감도, PD 지시, 이미 쌓인 값에는 곱하지 않는다', () => {
+    const mind = makeMind({ sensitivities: [noise(-10)] })
+    mind.addDirective({ emotion: 'irritation', amount: 40 }, '몰아붙이기', 0)
+    mind.advance(IDLE, 0, FAST)
+    expect(mind.value('irritation')).toBeCloseTo(40)
+    mind.perceive(makeEvent(), false, 0, FAST)
+    expect(mind.value('irritation')).toBeCloseTo(30)
   })
 })

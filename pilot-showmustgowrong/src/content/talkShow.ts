@@ -1,3 +1,4 @@
+import { CORNER_GAIN_FAST, CORNER_GAIN_SLOW } from './balance'
 import { DEFAULT_CUE_SHEET, stageShow } from './cueSheet'
 import type { CornerDef, ShowDef, ShowTemplate } from './types'
 
@@ -6,6 +7,7 @@ const OPENING: CornerDef = {
   label: '오프닝',
   startSummary: '렉스가 큰 목소리로 방송을 연다',
   effectSummary: null,
+  emotionGain: null,
   start: {
     by: 'performer',
     tag: 'host',
@@ -18,6 +20,7 @@ const GUEST_TALK: CornerDef = {
   label: '게스트 토크',
   startSummary: '오카포가 렉스에게 발끈한다',
   effectSummary: null,
+  emotionGain: null,
   start: {
     by: 'performer',
     tag: 'guest',
@@ -29,12 +32,48 @@ const ARM_WRESTLING: CornerDef = {
   id: 'armWrestling',
   label: '팔씨름 대결',
   startSummary: '모가 큰 소리로 도발한다',
-  effectSummary: null,
+  effectSummary: '흥분이 빨리 쌓인다',
+  emotionGain: { emotion: 'excitement', factor: CORNER_GAIN_FAST },
   start: {
     by: 'performer',
     tag: 'athlete',
     action: { pose: 'idle', emits: [{ kind: 'noise', intensity: 2, target: 'none' }] },
   },
+}
+
+const EXPOSE: CornerDef = {
+  id: 'expose',
+  label: '폭로 토크',
+  startSummary: '렉스가 오카포를 몰아붙인다',
+  effectSummary: '짜증이 빨리 쌓인다',
+  emotionGain: { emotion: 'irritation', factor: CORNER_GAIN_FAST },
+  start: {
+    by: 'performer',
+    tag: 'host',
+    action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 2, target: { tag: 'guest' } }] },
+  },
+}
+
+const IMPROV: CornerDef = {
+  id: 'improv',
+  label: '즉석 개그',
+  startSummary: '프리야가 큰 웃음을 터뜨린다',
+  effectSummary: '지루함이 천천히 쌓인다',
+  emotionGain: { emotion: 'boredom', factor: CORNER_GAIN_SLOW },
+  start: {
+    by: 'performer',
+    tag: 'panel',
+    action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 2, target: 'none' }] },
+  },
+}
+
+const AUDIENCE_STORY: CornerDef = {
+  id: 'audienceStory',
+  label: '관객 사연',
+  startSummary: '관객석이 술렁인다',
+  effectSummary: '불안이 빨리 쌓인다',
+  emotionGain: { emotion: 'anxiety', factor: CORNER_GAIN_FAST },
+  start: { by: 'audience', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] },
 }
 
 /**
@@ -51,7 +90,7 @@ export const TALK_SHOW_TEMPLATE: ShowTemplate = {
   startTime: { hour: 21, minute: 0 },
   traits: ['talk', 'studioAudience'],
   opening: OPENING,
-  cornerPool: [GUEST_TALK, ARM_WRESTLING],
+  cornerPool: [GUEST_TALK, ARM_WRESTLING, EXPOSE, IMPROV, AUDIENCE_STORY],
   cameras: [
     // 앞쪽 가운데 높은 곳에서 무대를 내려다본다. home spot 4곳은 방향 ±36° 안(화각 ±40°)에 들고
     // 관객석 중앙(1.5, 4)은 약 52° 밖이다.

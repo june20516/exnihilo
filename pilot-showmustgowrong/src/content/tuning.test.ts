@@ -50,6 +50,8 @@ const BALANCE_KEYS = [
   'OVERDO_MULTIPLIER',
   'GOAD_AMOUNT',
   'SOOTHE_AMOUNT',
+  'CORNER_GAIN_FAST',
+  'CORNER_GAIN_SLOW',
   'AD_BREAK_REAL_SECONDS',
   'AD_VIEWER_LOSS',
 ] as const
@@ -92,6 +94,8 @@ const MIND_KEYS: [string, readonly SensitivityDef[], string, SituationKind, Rate
 
 /** 0이면 고장 나는 항목(tuning.ts 머리 주석의 규칙) */
 const POSITIVE_KEYS: readonly string[] = [
+  'CORNER_GAIN_FAST',
+  'CORNER_GAIN_SLOW',
   'BROADCAST_REAL_SECONDS',
   'INTERVENTION_SPEED',
   'SMALL_BURST_MTB_SHOW_SECONDS',

@@ -1085,7 +1085,8 @@ export class Broadcast {
   private runLife(): void {
     const members = this.cast.active()
     const perceivers = members.map((member) => this.perceiverOf(member))
-    this.life.perceive(this.pendingEvents, perceivers, this.stepCount)
+    const gain = this.setup.show.corners[this.cornerIndex()].emotionGain
+    this.life.perceive(this.pendingEvents, perceivers, this.stepCount, gain)
     updateInvolvement(this.involvement, this.pendingEvents, perceivers)
     if (!this.life.isTickStep(this.stepCount)) return
     const outputs = this.life.tick({
@@ -1094,6 +1095,7 @@ export class Broadcast {
       silence: this.lullSteps >= this.silenceThresholds[0].steps,
       members: this.lifeMembers(members),
       lastLineStep: this.lastNewLineStep,
+      gain,
     })
     for (const output of outputs) this.lifeActions.execute(output)
   }

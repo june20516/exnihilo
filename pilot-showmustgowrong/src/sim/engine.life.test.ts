@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  CORNER_STEPS,
   LIFE_TICK_BODY_SECONDS,
   LOG_NUDGE_BODY_SECONDS,
   STEP_SECONDS,
@@ -1204,5 +1205,53 @@ describe('정산 뿌리 줄', () => {
     expect(summary.maxChainDepth).toBeGreaterThanOrEqual(2)
     expect(summary.rootLine).toEqual({ step: snicker.step, text: describeRootEvent(snicker, { rex: '렉스' }) })
     expect(summary.rootLine?.text).toBe('렉스의 낄낄거림')
+  })
+})
+
+describe('코너 감정 배율', () => {
+  /** 짜증 배율이 걸린 첫 코너와 배율이 없는 나머지 코너 */
+  const [first, second, third] = QUIET_SHOW.corners
+  const show: ShowDef = {
+    ...QUIET_SHOW,
+    corners: [
+      { ...first, emotionGain: { emotion: 'irritation', factor: 1.5 } },
+      { ...second, emotionGain: null },
+      { ...third, emotionGain: null },
+    ],
+  }
+  const SHOUT: DirectiveDef = {
+    id: 'shout',
+    label: '소리쳐',
+    expect: '소리를 낸다',
+    effect: actionOnly({ pose: 'idle', emits: [{ kind: 'noise', intensity: 1, target: 'none' }] }),
+  }
+  const HATES_NOISE: SensitivityDef = {
+    emotion: 'irritation',
+    on: 'event',
+    kind: 'noise',
+    scope: 'perceived',
+    amount: 10,
+  }
+  const listener = performer('mo', '모', { mind: mind({ sensitivities: [HATES_NOISE] }) })
+
+  /** steps가 지난 뒤 소리를 한 번 냈을 때 모의 짜증이 오른 양 */
+  async function riseAfter(steps: number): Promise<number> {
+    const broadcast = await open(
+      setup({ show, performers: [performer('rex', '렉스', { tags: ['host'], directives: [SHOUT] }), listener] }),
+    )
+    const irritation = () =>
+      broadcast.view().actors.find(({ id }) => id === 'mo')?.emotions.find(({ id }) => id === 'irritation')?.value ?? 0
+    run(broadcast, steps)
+    const before = irritation()
+    broadcast.step([{ type: 'direct', actorId: 'rex', directiveId: 'shout' }])
+    run(broadcast, 2)
+    return irritation() - before
+  }
+
+  it('코너가 끝나면 배율도 끝난다', async () => {
+    const inFirst = await riseAfter(seconds(1))
+    const inSecond = await riseAfter(CORNER_STEPS + seconds(1))
+    expect(inSecond).toBeGreaterThan(0)
+    expect(inFirst).toBeCloseTo(inSecond * 1.5)
   })
 })

@@ -7,13 +7,15 @@
  *   종료 코드를 정하는 것은 오류와 로그 공백뿐이고 나머지 기준은 "기록"이다. 아무것도 누르지 않는 방송은 실제
  *   플레이가 아니므로 균형의 기준으로 쓰지 않는다(emotion-control spec 6절).
  * - `npm run sim -- --styles`: 플레이 방식 6가지(src/sim/playStyles.ts)를 시드 12개로 돌려 견준다.
+ * - `npm run sim -- --combos`: 기본을 뺀 코너 순서 19가지를 시드 10개씩 자동 PD로 돌린다. 오류와 로그 공백만 판정한다.
  * - `npm run sim -- --fixed`: 고정 와이드 방송만 돌리고 같은 기준으로 본다.
  * - `npm run sim -- --log <seed> [june]`(june은 인자 어디에 있어도 된다): 그 자동 PD 방송의 전체 로그를 극 중 시각, 줄 종류, ×N과 함께 출력한다.
  *   `--fixed`와 함께 쓰면 고정 와이드 방송의 로그다.
  * - `npm run sim -- --tune <파일.json>`: 조정 패널의 "바뀐 값 복사" JSON으로 돌린다(--log, --fixed와 함께 쓸 수 있다).
  *   쓰지 못한 조정값이 있으면 목록을 출력하고 종료 코드 2로 끝난다.
  *
- * 검증은 자식 프로세스 4개(내부 인자 `--job <라인업 번호>:<방식>` 또는 `--job styles:<조각 번호>`)로 나눠 동시에
+ * 검증은 자식 프로세스 4개(내부 인자 `--job <라인업 번호>:<방식>` 또는 `--job styles:<조각 번호>`,
+ * `--job combos:<조각 번호>`)로 나눠 동시에
  * 돌리고, 출력과 판정은 부모가 정해진 순서로 한다.
  *
  * 조정값은 앱 모듈을 불러올 때 한 번 풀리므로, 앱 모듈은 조정값을 globalThis에 둔 뒤 동적 import한다.
@@ -72,7 +74,8 @@ console.log(
 
 const { formatShowClock } = await import('@/app/labels')
 const { JUNE_LINEUP, LINEUP } = await import('@/content/lineup')
-const { TALK_SHOW } = await import('@/content/talkShow')
+const { DEFAULT_CUE_SHEET, stageShow } = await import('@/content/cueSheet')
+const { TALK_SHOW, TALK_SHOW_TEMPLATE } = await import('@/content/talkShow')
 const { Broadcast } = await import('@/sim/engine')
 const { AUTO_DIRECTOR_INTERVAL_STEPS, AutoDirector } = await import('@/sim/autoDirector')
 const { evaluateGates, measureFinishedBroadcast } = await import('@/sim/livingMetrics')
@@ -106,11 +109,11 @@ interface RunResult {
   lines: LogLine[]
 }
 
-async function runNoInput(lineup: Lineup, seed: number, mode: CameraMode): Promise<RunResult> {
-  const broadcast = await Broadcast.create({ show: TALK_SHOW, ...lineup, seed })
+async function runNoInput(lineup: Lineup, seed: number, mode: CameraMode, show = TALK_SHOW): Promise<RunResult> {
+  const broadcast = await Broadcast.create({ show, ...lineup, seed })
   try {
     const performerOrder = lineup.performers.map((performer) => performer.id)
-    const director = mode === 'auto' ? new AutoDirector(TALK_SHOW, performerOrder) : null
+    const director = mode === 'auto' ? new AutoDirector(show, performerOrder) : null
     while (broadcast.phase === 'live') {
       const directorTurn = director !== null && broadcast.currentStep % AUTO_DIRECTOR_INTERVAL_STEPS === 0
       broadcast.step(directorTurn ? director.decide(broadcast.view()) : [])
@@ -162,7 +165,19 @@ interface LineupResult {
 }
 
 const STYLE_SEEDS = SEEDS.slice(0, 12)
-const STYLE_PROCESSES = 4
+/** 방식·조합 비교를 나누는 자식 프로세스 수 */
+const SHARD_COUNT = 4
+
+/** 할 일을 조각 수만큼 번갈아 나눠 한 조각의 몫만 고른다 */
+function shardOf<Item>(items: readonly Item[], shard: number): Item[] {
+  return items.filter((_, index) => index % SHARD_COUNT === shard)
+}
+
+/** 조각을 모두 동시에 돌려 결과를 합친다 */
+async function forkShards<Run>(name: 'styles' | 'combos'): Promise<Run[]> {
+  const shards = Array.from({ length: SHARD_COUNT }, (_, shard) => forkJob<Run>(`${name}:${shard}`))
+  return (await Promise.all(shards)).flat()
+}
 
 interface StyleRun {
   styleId: string
@@ -184,12 +199,34 @@ async function runStyle(style: PlayStyle, seed: number): Promise<StyleRun> {
   }
 }
 
-/** 방식 × 시드를 조각 수만큼 번갈아 나눠 한 조각을 돌린다 */
 async function runStyleShard(shard: number): Promise<StyleRun[]> {
   const plays = PLAY_STYLES.flatMap((style) => STYLE_SEEDS.map((seed) => ({ style, seed })))
   const runs: StyleRun[] = []
-  for (const [index, { style, seed }] of plays.entries()) {
-    if (index % STYLE_PROCESSES === shard) runs.push(await runStyle(style, seed))
+  for (const { style, seed } of shardOf(plays, shard)) runs.push(await runStyle(style, seed))
+  return runs
+}
+
+const COMBO_SEEDS = SEEDS.slice(0, 10)
+
+interface ComboRun {
+  corners: string
+  metrics: BroadcastMetrics
+}
+
+/** 기본 큐시트를 뺀 코너 순서 전부 */
+function otherCornerPairs(): [string, string][] {
+  const ids = TALK_SHOW_TEMPLATE.cornerPool.map(({ id }) => id)
+  return ids
+    .flatMap((second) => ids.filter((third) => third !== second).map((third): [string, string] => [second, third]))
+    .filter((pair) => pair.join() !== DEFAULT_CUE_SHEET.corners.join())
+}
+
+async function runComboShard(shard: number): Promise<ComboRun[]> {
+  const plays = otherCornerPairs().flatMap((corners) => COMBO_SEEDS.map((seed) => ({ corners, seed })))
+  const runs: ComboRun[] = []
+  for (const { corners, seed } of shardOf(plays, shard)) {
+    const { metrics } = await runNoInput(LINEUP, seed, 'auto', stageShow(TALK_SHOW_TEMPLATE, corners))
+    runs.push({ corners: corners.join(' → '), metrics })
   }
   return runs
 }
@@ -199,6 +236,10 @@ async function runJob(job: string): Promise<void> {
   const [lineupIndex, mode] = job.split(':')
   if (lineupIndex === 'styles') {
     process.send?.(await runStyleShard(Number(mode)))
+    return
+  }
+  if (lineupIndex === 'combos') {
+    process.send?.(await runComboShard(Number(mode)))
     return
   }
   const { lineup } = LINEUPS[Number(lineupIndex)]
@@ -292,8 +333,7 @@ function reportFailure(): void {
 
 /** 플레이 방식끼리 견주는 표. 균형은 기록만 하고 로그 공백만 판정한다 */
 async function compareStyles(): Promise<void> {
-  const shards = Array.from({ length: STYLE_PROCESSES }, (_, shard) => forkJob<StyleRun>(`styles:${shard}`))
-  const runs = (await Promise.all(shards)).flat()
+  const runs = await forkShards<StyleRun>('styles')
   console.log(`\n== 플레이 방식 비교, 기본 라인업, 시드 ${STYLE_SEEDS.length}개 평균(시청자는 천 명) ==`)
   console.log(formatRow(['평균', '최고', '큰 터짐', '작은 터짐', '깊이', '중단', '공백(s)']) + ' | 방식')
   for (const { id, label } of PLAY_STYLES) {
@@ -309,6 +349,24 @@ async function compareStyles(): Promise<void> {
         `${metrics.filter((run) => run.halted).length}/${metrics.length}`,
         Math.max(...metrics.map((run) => run.maxGapRealSeconds)).toFixed(2),
       ]) + ` | ${label}`,
+    )
+  }
+  if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
+}
+
+/** 코너 조합마다 고장이 없는지 본다. 터짐과 중단은 기록만 한다 */
+async function verifyCombos(): Promise<void> {
+  const runs = await forkShards<ComboRun>('combos')
+  console.log(`\n== 코너 조합, 기본 라인업, 시드 ${COMBO_SEEDS.length}개 무입력 자동 PD ==`)
+  console.log(formatRow(['중단', '공백(s)', '큰 터짐']) + ' | 조합')
+  for (const corners of otherCornerPairs().map((pair) => pair.join(' → '))) {
+    const metrics = runs.filter((run) => run.corners === corners).map((run) => run.metrics)
+    console.log(
+      formatRow([
+        `${metrics.filter((run) => run.halted).length}/${metrics.length}`,
+        Math.max(...metrics.map((run) => run.maxGapRealSeconds)).toFixed(2),
+        average(metrics.map((run) => run.bigBursts)).toFixed(1),
+      ]) + ` | ${corners}`,
     )
   }
   if (printRequiredGate(runs.map((run) => run.metrics))) reportFailure()
@@ -343,4 +401,5 @@ const jobIndex = cliArgs.indexOf('--job')
 if (jobIndex >= 0) await runJob(cliArgs[jobIndex + 1])
 else if (logArgs) await printLog(logArgs.seed, logArgs.june, cameraMode)
 else if (cliArgs.includes('--styles')) await compareStyles()
+else if (cliArgs.includes('--combos')) await verifyCombos()
 else await verifyAll(cameraMode)

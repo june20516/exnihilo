@@ -10,9 +10,10 @@ import { burstLine, habitLine, stageLine } from '@/sim/narration'
 import type { PhenomenonEvent } from '@/sim/phenomena'
 import { COMMON_EMOTIONS } from './types'
 import { COMMON_HABITS } from './commonMind'
+import { stageShow } from './cueSheet'
 import { LINEUP } from './lineup'
 import { actionOnly } from '@/test-support/fixtureEffect'
-import { TALK_SHOW } from './talkShow'
+import { TALK_SHOW, TALK_SHOW_TEMPLATE } from './talkShow'
 import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
 import { validateShow } from './validate'
 
@@ -158,6 +159,21 @@ describe('토크쇼 콘텐츠', () => {
     const stageTags = new Set(LINEUP.performers.flatMap((performer) => performer.tags))
     for (const { id, start } of TALK_SHOW.corners) {
       if (start.by === 'performer') expect(stageTags, id).toContain(start.tag)
+    }
+  })
+
+  it('어떤 코너 둘을 골라도 콘텐츠 검증을 통과하고, 여는 출연자가 무대에 있다', () => {
+    const pool = TALK_SHOW_TEMPLATE.cornerPool
+    expect(pool.map(({ id }) => id)).toEqual(['guestTalk', 'armWrestling', 'expose', 'improv', 'audienceStory'])
+    const stageTags = new Set(LINEUP.performers.flatMap((performer) => performer.tags))
+    for (const { id, start } of pool) {
+      if (start.by === 'performer') expect(stageTags, id).toContain(start.tag)
+    }
+    for (const second of pool) {
+      for (const third of pool.filter((corner) => corner !== second)) {
+        const show = stageShow(TALK_SHOW_TEMPLATE, [second.id, third.id])
+        expect(validateShow(show, allPerformers, LINEUP.staff, LINEUP.equipment)).toEqual([])
+      }
     }
   })
 
