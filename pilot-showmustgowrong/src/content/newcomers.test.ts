@@ -109,6 +109,37 @@ describe('새 출연자', () => {
     expect(broadcast.view().gauges.drugs).toBeCloseTo(tuned('mind.vasquez.drugs.perSecond'), 5)
   })
 
+  it('클로즈업으로 의욕을 채운 바스케스가 소품을 날리면, 맞은 모가 바디슬램으로 받아친다', async () => {
+    const broadcast = await Broadcast.create({
+      show: TALK_SHOW,
+      ...castLineup({ host: REX, panel: PRIYA, guest: MO, challenger: newcomer('vasquez') }, []),
+      staff: STAFF,
+      equipment: EQUIPMENT,
+      seed: 1,
+    })
+    opened.push(broadcast)
+    broadcast.step([
+      { type: 'switch', cameraId: 'close' },
+      { type: 'track', cameraId: 'close', actorId: 'vasquez' },
+    ])
+    const showmanship = () =>
+      broadcast
+        .view()
+        .actors.find(({ id }) => id === 'vasquez')
+        ?.emotions.find(({ id }) => id === 'showmanship')
+    const isReady = () => showmanship()?.stage === 2
+    while (!isReady() && broadcast.phase === 'live') broadcast.step([])
+    broadcast.step([{ type: 'direct', actorId: 'vasquez', directiveId: 'grandTrick' }])
+    for (let step = 0; step < 60; step++) broadcast.step([])
+
+    const prop = broadcast.events().find(({ kind, sourceId }) => kind === 'impact' && sourceId === 'vasquez')
+    expect(prop).toMatchObject({ targetId: 'mo', intensity: 2 })
+    const response = broadcast.events().find(({ sourceId, causeId }) => sourceId === 'mo' && causeId === prop?.id)
+    expect(response?.kind).toBe('impact')
+    const lines = broadcast.logLines().map(({ text }) => text)
+    expect(lines.some((line) => line.includes('모에게 마술 소품을 날려 버린다'))).toBe(true)
+  })
+
   it('버릇은 대표 3~5개와 응답 1개이고, 이미 있는 사람들과 색과 터짐 문장이 겹치지 않는다', () => {
     const common = new Set(COMMON_HABITS.map(({ id }) => id))
     for (const { id } of NEWCOMERS) {
