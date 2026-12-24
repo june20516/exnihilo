@@ -679,9 +679,16 @@ test('송출 화면 크게에서 큰 화면의 출연자를 올려 보고, 눌�
   const rex = await monitorActorPoint(page, 'rex')
   await page.mouse.click(rex.x, rex.y)
   await expect(panel.getByTestId('target-rex')).toHaveAttribute('aria-pressed', 'true')
+
+  // 다른 사람을 누르면 남은 시간을 이어 쓰지 않고 새로 센다. 같은 사람을 다시 눌러서는 늘지 않는다
+  const secondsLeft = async () => parseFloat((await page.getByTestId('intervention-seconds').textContent()) ?? '')
+  await expect.poll(secondsLeft).toBeLessThan(8)
+  await page.mouse.click(rex.x, rex.y)
+  expect(await secondsLeft()).toBeLessThan(8)
   const mo = await monitorActorPoint(page, 'mo')
   await page.mouse.click(mo.x, mo.y)
   await expect(panel.getByTestId('target-mo')).toHaveAttribute('aria-pressed', 'true')
+  expect(await secondsLeft()).toBeGreaterThan(8)
 })
 
 test('개입 중 판단 카드에 지금 누르면 어떻게 될지가 보이고 Esc로 닫힌다', async ({ page }) => {

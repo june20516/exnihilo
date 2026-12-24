@@ -44,6 +44,11 @@ const STUDIO_MODES: Record<Slowmo, StudioMode> = {
   auto: 'auto',
 }
 
+/** 화면에서 누른 사람을 개입 대상으로 바꾼다 */
+function targetOf(hit: PersonHit): InterventionTarget {
+  return { kind: hit.kind === 'actor' ? 'performer' : 'staff', id: hit.id }
+}
+
 /** 화면에 보이는 넓이(px²) */
 function areaOf(element: HTMLElement): number {
   const { width, height } = element.getBoundingClientRect()
@@ -61,7 +66,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const [helpOpen, setHelpOpen] = useState(false)
   const loop = useBroadcastLoop(setup, helpOpen)
   const { view, slowmo, interventionOpen, adPanelOpen, adBreak, chainShow, send } = loop
-  const { openIntervention, closeIntervention, cancelAd } = loop
+  const { openIntervention, restartIntervention, closeIntervention, cancelAd } = loop
   // 렌더러 effect는 출연자 배열에만 기대고 setup 객체 전체에는 기대지 않는다. 배열은 라인업 상수를 그대로
   // 가리켜 방송 중에 바뀌지 않으므로 렌더러와 캔버스가 다시 만들어지지 않는다.
   const { show, performers, bench } = setup
@@ -265,17 +270,25 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     }),
     [viewPhase, adBreak, interventionOpen, activeActorIds],
   )
+  /** 다른 사람을 고르면 그 사람에게 새로 개입하는 것이라 느린 시간도 새로 센다. 같은 사람을 다시 눌러서는 늘지 않는다 */
+  const selectTarget = useCallback(
+    (target: InterventionTarget) => {
+      if (target.id === selectedTarget?.id && target.kind === selectedTarget.kind) return
+      setSelectedTarget(target)
+      restartIntervention()
+    },
+    [selectedTarget, restartIntervention],
+  )
   const selectFromStudio = useCallback(
-    (hit: PersonHit) =>
-      setSelectedTarget({ kind: hit.kind === 'actor' ? 'performer' : 'staff', id: hit.id }),
-    [],
+    (hit: PersonHit) => selectTarget(targetOf(hit)),
+    [selectTarget],
   )
   const interveneOn = useCallback(
     (hit: PersonHit) => {
       beginIntervention()
-      selectFromStudio(hit)
+      setSelectedTarget(targetOf(hit))
     },
-    [beginIntervention, selectFromStudio],
+    [beginIntervention],
   )
   const clickStudio = useStudioClick(clickState, {
     selectTarget: selectFromStudio,
@@ -451,7 +464,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
         selectedTarget={liveTarget}
         hoverTip={hoverTip}
         actorCard={actorCard}
-        onSelectTarget={setSelectedTarget}
+        onSelectTarget={selectTarget}
         onDirect={onDirect}
         onBeginIntervention={beginIntervention}
         onOpenHelp={openHelp}

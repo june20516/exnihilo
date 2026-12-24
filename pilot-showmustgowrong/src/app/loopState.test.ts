@@ -189,6 +189,21 @@ describe('BroadcastLoop 개입', () => {
     expect(loop.snapshot().interventionOpen).toBe(true)
   })
 
+  it('다른 사람을 고르면 느린 시간을 처음부터 다시 센다. 개입이 닫혀 있으면 아무 일도 없다', () => {
+    const loop = new BroadcastLoop(new FakeBroadcast())
+    loop.restartIntervention()
+    expect(loop.snapshot().interventionOpen).toBe(false)
+
+    loop.openIntervention()
+    runSeconds(loop, 3)
+    expect(loop.snapshot().interventionSecondsLeft).toBeLessThan(INTERVENTION_REAL_SECONDS - 2)
+    loop.restartIntervention()
+    expect(loop.snapshot()).toMatchObject({
+      interventionOpen: true,
+      interventionSecondsLeft: INTERVENTION_REAL_SECONDS,
+    })
+  })
+
   it('이미 열린 개입을 다시 열면(다른 대상 클릭) 남은 시간을 그대로 둔다', () => {
     const { loop } = setup()
     loop.openIntervention()

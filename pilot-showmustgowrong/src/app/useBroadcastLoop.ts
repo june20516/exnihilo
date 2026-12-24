@@ -50,6 +50,8 @@ export interface BroadcastLoopControls {
   adBreakSecondsLeft: number
   send(input: BroadcastInput): void
   openIntervention(): void
+  /** 개입 중에 다른 사람을 골라 느린 시간을 다시 센다. */
+  restartIntervention(): void
   closeIntervention(): void
   /** 광고 효과를 고르는 패널을 연다. */
   startAd(): void
@@ -185,6 +187,10 @@ export function useBroadcastLoop(setup: BroadcastSetup, paused: boolean): Broadc
     () => command((loop) => loop.openIntervention()),
     [command],
   )
+  const restartIntervention = useCallback(
+    () => command((loop) => loop.restartIntervention()),
+    [command],
+  )
   const closeIntervention = useCallback(
     () => command((loop) => loop.closeIntervention()),
     [command],
@@ -210,6 +216,7 @@ export function useBroadcastLoop(setup: BroadcastSetup, paused: boolean): Broadc
     adBreakSecondsLeft: snapshot.adBreakSecondsLeft,
     send,
     openIntervention,
+    restartIntervention,
     closeIntervention,
     startAd,
     cancelAd,

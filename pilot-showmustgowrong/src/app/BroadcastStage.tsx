@@ -17,6 +17,7 @@ import type { InterventionTarget } from './interventionTargets'
 import { GAUGE_LABELS } from './labels'
 import { sortPeopleLongestFirst, type LogPerson } from './logSegments'
 import { LAYOUT_GRIDS, layoutStorage, loadLayout, nextLayout, saveLayout, type LayoutMode } from './layout'
+import { focusedActorId } from './studioFocus'
 import { OnAirColumn, type MonitorBindings } from './OnAirColumn'
 import { performerPalette, type PerformerPalette } from './performerPalette'
 import { TrendChart } from './TrendChart'
@@ -256,6 +257,8 @@ export function BroadcastStage({
             onSwitch={(cameraId) => controls.send({ type: 'switch', cameraId })}
             onAimDragStart={studio?.onAimDragStart}
             monitor={studio?.monitor}
+            intervening={interventionOpen}
+            focusedActorId={focusedActorId(interventionOpen, selectedTarget)}
             monitorRaised={cardOn('monitor')}
             previews={grid.previews}
             monitorFills={grid.mainArea === 'monitor'}
@@ -285,6 +288,7 @@ export function BroadcastStage({
             <InterventionBadge
               cornerLabel={show.corners[view.cornerIndex].label}
               secondsLeft={controls.interventionSecondsLeft}
+              targetId={selectedTarget?.id ?? null}
             />
           )}
           {view !== null && slowmo === 'auto' && !adBreak && (
@@ -407,10 +411,12 @@ interface InterventionBadgeProps {
   /** 지금 코너. 개입 중에는 위 띠가 흐려져 여기서도 보인다 */
   cornerLabel: string
   secondsLeft: number
+  /** 고른 사람. 아직 고르지 않았으면 null */
+  targetId: string | null
 }
 
 /** 개입 중 스튜디오 위: 지금 코너, 느려진 배율, 남은 선택 시간을 크게(spec 8.2) */
-function InterventionBadge({ cornerLabel, secondsLeft }: InterventionBadgeProps) {
+function InterventionBadge({ cornerLabel, secondsLeft, targetId }: InterventionBadgeProps) {
   return (
     <div
       data-testid="slowmo-badge"
@@ -420,9 +426,11 @@ function InterventionBadge({ cornerLabel, secondsLeft }: InterventionBadgeProps)
         SLOW ×1/{Math.round(1 / INTERVENTION_SPEED)}
       </span>
       <span className="text-xl font-black text-amber-200">{cornerLabel}</span>
+      {/* 다른 사람을 골라 시간을 새로 세면 key가 바뀌어 숫자가 튀어 오른다 */}
       <span
+        key={targetId}
         data-testid="intervention-seconds"
-        className="text-3xl font-black tabular-nums text-amber-300"
+        className="chain-pop inline-block text-3xl font-black tabular-nums text-amber-300"
       >
         {secondsLeft.toFixed(1)}초
       </span>

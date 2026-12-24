@@ -5,7 +5,7 @@ import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import { Broadcast, type BroadcastView } from '@/sim/engine'
 import { createRef } from 'react'
-import { CameraFeedCanvas, type FeedHandle } from './CameraFeedCanvas'
+import { CameraFeedCanvas, CHOOSING_SHADE, INTERVENTION_SHADE, type FeedHandle } from './CameraFeedCanvas'
 
 const PERFORMERS = new Map(LINEUP.performers.map((performer) => [performer.id, performer]))
 const CAMERA = TALK_SHOW.cameras[0]
@@ -330,5 +330,49 @@ describe('CameraFeedCanvas', () => {
     const front = bodies[bodies.length - 1]
     expect(feed.current?.actorAt(front.x, front.y)).toEqual(front)
     expect(feed.current?.actorAt(front.x, front.y - front.halfHeight - 200)).toBeNull()
+  })
+
+  it('개입 중에는 화면을 어둡게 덮고, 고른 출연자만 그 위에 밝게 그린다', () => {
+    const fills: string[] = []
+    let fillStyle = ''
+    const { context } = fakeContext()
+    const recorder = new Proxy(context, {
+      get: (target, name: string) =>
+        name === 'fillRect' ? () => fills.push(fillStyle) : Reflect.get(target, name),
+      set: (_target, name: string, value: string) => {
+        if (name === 'fillStyle') fillStyle = value
+        return true
+      },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recorder as never)
+    size = { width: 700, height: 600 }
+    const feed = (focusedActorId: string | null, intervening: boolean) => (
+      <CameraFeedCanvas
+        view={view}
+        camera={CAMERA}
+        audienceZone={TALK_SHOW.audienceZone}
+        performers={PERFORMERS}
+        intervening={intervening}
+        focusedActorId={focusedActorId}
+      />
+    )
+    const { rerender } = render(feed(null, false))
+    expect(fills).not.toContain(INTERVENTION_SHADE)
+
+    fills.length = 0
+    rerender(feed('rex', true))
+    const shadeAt = fills.indexOf(INTERVENTION_SHADE)
+    // 그림을 불러오기 전이라 출연자는 자기 색 사각형으로 그려진다
+    for (const [id, { color }] of PERFORMERS) {
+      const drawnAt = fills.indexOf(color)
+      if (id === 'rex') expect(drawnAt, id).toBeGreaterThan(shadeAt)
+      else expect(drawnAt, id).toBeLessThan(shadeAt)
+    }
+
+    fills.length = 0
+    rerender(feed(null, true))
+    // 아직 고르지 않았으면 누구를 고를지 보이게 덜 어둡다
+    expect(fills).toContain(CHOOSING_SHADE)
+    expect(fills).not.toContain(INTERVENTION_SHADE)
   })
 })

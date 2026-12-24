@@ -31,6 +31,14 @@ const EQUIPMENT_REST_CENTER_METERS: Readonly<Record<EquipmentKind, number>> = {
   hangingLight: LIGHT_HALF_EXTENTS.hy,
   setWall: SET_WALL_HALF_EXTENTS.hy,
 }
+/** 개입 중 그림 위에 까는 어둠. 고른 출연자는 이 위에 그린다 */
+export const INTERVENTION_SHADE = 'rgba(2, 6, 23, 0.72)'
+/** 개입을 열고 아직 아무도 고르지 않았을 때의 어둠. 누구를 고를지는 보여야 한다 */
+export const CHOOSING_SHADE = 'rgba(2, 6, 23, 0.35)'
+/** 개입 중 고르지 않은 사람·장비 이름표의 진하기 */
+const UNFOCUSED_LABEL_ALPHA = 0.35
+/** 고른 출연자 둘레의 빛 번짐(px) */
+const FOCUS_GLOW_PX = 28
 /** 이름표와 몸 사이 간격(px) */
 const LABEL_GAP_PX = 2
 const FONT_FAMILY = 'sans-serif'
@@ -75,6 +83,9 @@ interface PendingLabel {
   icon: StageIcon | null
 }
 
+/** 이름표 하나와 그 진하기 */
+type ShownLabel = PendingLabel & { alpha: number }
+
 /** 그릴 때마다 바뀌는 입력 */
 interface DrawInput {
   items: FeedItem[]
@@ -83,6 +94,10 @@ interface DrawInput {
   height: number
   /** 실제 시간(performance.now). 깜박임에 쓴다 */
   realMs: number
+  /** 개입 중이면 화면을 어둡게 덮는다 */
+  intervening: boolean
+  /** 개입 중 어둠 위에 밝게 그릴 출연자 */
+  focusedActorId: string | null
   /** 그림이 늦게 불러와졌을 때 다시 그리게 하는 호출 */
   onArtLoad: () => void
 }
@@ -121,6 +136,9 @@ interface CameraFeedCanvasProps {
   compact?: boolean
   /** 그림 위, 이름표 아래에 브라운관 효과를 깐다 */
   crt?: boolean
+  /** 개입 중이면 화면을 어둡게 하고 focusedActorId만 밝게 남긴다 */
+  intervening?: boolean
+  focusedActorId?: string | null
   ref?: Ref<FeedHandle>
 }
 
@@ -141,6 +159,8 @@ export function CameraFeedCanvas({
   performers,
   compact = false,
   crt = false,
+  intervening = false,
+  focusedActorId = null,
   ref,
 }: CameraFeedCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -216,12 +236,14 @@ export function CameraFeedCanvas({
         width: size.width,
         height: size.height,
         realMs: performance.now(),
+        intervening,
+        focusedActorId,
         onArtLoad,
       })
     }
     drawRef.current = draw
     draw()
-  }, [items, camera.backdrop, performers, size, ratio, artVersion, onArtLoad])
+  }, [items, camera.backdrop, performers, size, ratio, artVersion, onArtLoad, intervening, focusedActorId])
 
   // interval은 깜박이는 항목이 생기고 없어질 때만 만들고 지운다. 매번 최신 그리기(drawRef)를 부른다
   useEffect(() => {
@@ -263,22 +285,46 @@ function drawFeed(
   labelContext.clearRect(0, 0, width, height)
   drawBackdrop(context, layout, input)
 
-  const labels: PendingLabel[] = []
+  const isFocused = (item: FeedItem): boolean =>
+    input.intervening && item.kind === 'actor' && item.id === input.focusedActorId
+  const labels: ShownLabel[] = []
   const bodies: FeedBody[] = []
-  for (const item of items) {
+  const drawItem = (item: FeedItem, alpha: number): void => {
     const x = ((item.screenX + 1) / 2) * width
     if (item.kind === 'audience') {
-      labels.push(drawAudience(context, item, x, layout, width))
+      labels.push({ ...drawAudience(context, item, x, layout, width), alpha })
     } else if (item.kind === 'equipment') {
-      labels.push(drawEquipment(context, item, x, layout))
+      labels.push({ ...drawEquipment(context, item, x, layout), alpha })
     } else {
       const { label, body } = drawActor(context, item, x, layout, performers, input.onArtLoad)
-      labels.push(label)
+      labels.push({ ...label, alpha })
       bodies.push(body)
     }
   }
+
+  const chosen = input.intervening && input.focusedActorId !== null
+  const others = items.filter((item) => !isFocused(item))
+  for (const item of others) drawItem(item, chosen ? UNFOCUSED_LABEL_ALPHA : 1)
+  if (input.intervening) shadePicture(context, chosen ? INTERVENTION_SHADE : CHOOSING_SHADE, width, height)
+  const focused = items.find(isFocused)
+  if (focused !== undefined) {
+    context.shadowColor = performers.get(focused.id)?.color ?? NEUTRAL_BORDER
+    context.shadowBlur = FOCUS_GLOW_PX
+    drawItem(focused, 1)
+    context.shadowBlur = 0
+  }
   drawLabels(labelContext, labels, width, height, input.realMs)
   return bodies
+}
+
+/** 지금까지 그린 그림의 색을 빼고 어둡게 덮는다 */
+function shadePicture(context: CanvasRenderingContext2D, shade: string, width: number, height: number): void {
+  context.globalCompositeOperation = 'saturation'
+  context.fillStyle = '#808080'
+  context.fillRect(0, 0, width, height)
+  context.globalCompositeOperation = 'source-over'
+  context.fillStyle = shade
+  context.fillRect(0, 0, width, height)
 }
 
 /** 배경 그림을 cover로 깔고 살짝 어둡게 덮는다. 불러오기 전이면 같은 수평선으로 단색 벽·바닥을 칠한다 */
@@ -425,7 +471,7 @@ function labelWidth(textWidth: number, icon: StageIcon | null, iconDiameter: num
  */
 function drawLabels(
   context: CanvasRenderingContext2D,
-  labels: readonly PendingLabel[],
+  labels: readonly ShownLabel[],
   width: number,
   height: number,
   realMs: number,
@@ -454,6 +500,7 @@ function drawLabels(
     const { x, y } = placements[index]
     const boxWidth = boxWidths[index]
     const left = x - boxWidth / 2
+    context.globalAlpha = label.alpha
     context.fillStyle = LABEL_BACKGROUND
     context.fillRect(left, y - lineHeight, boxWidth, lineHeight)
     context.lineWidth = LABEL_BORDER_WIDTH
@@ -478,6 +525,7 @@ function drawLabels(
     context.fillStyle = hex(COLORS.nameText)
     context.fillText(label.text, textLeft, y)
   })
+  context.globalAlpha = 1
 }
 
 /** 감정 아이콘 + 단계 고리. 2단계 고리는 실제 시간 0.5초 주기로 켜고 끈다 */
