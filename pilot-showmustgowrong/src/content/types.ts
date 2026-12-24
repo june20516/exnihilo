@@ -102,12 +102,17 @@ export const ATHLETE_TAG = 'athlete'
 /** 사람에게 붙는 태그 전체. 이번 방송에 그 사람이 없어도 아는 태그다 */
 export const PERSONAL_TAGS = [ATHLETE_TAG] as const
 
+/** 대본마다 상황이 다른 코너의 상황. 즉석 개그는 병원과 엘리베이터, 관객 사연은 화분과 재미없는 상사다 */
+export type ScriptTopic = 'hospital' | 'elevator' | 'plant' | 'badJokes'
+
 /** 한 코너에서 이 사람이 하는 말 */
 export interface CornerLines {
   /** MC일 때 코너를 여는 말 */
   open: string
-  /** 어느 자리에서든 할 수 있는 말 */
+  /** 어느 자리, 어느 대본에서든 할 수 있는 말 */
   say: string[]
+  /** 그 상황의 대본에서만 할 수 있는 말 */
+  about?: Partial<Record<ScriptTopic, string[]>>
 }
 
 /** 사람이 갖는 대사. 어느 자리에 앉아도 자기 말투로 말한다. 토큰을 쓰지 않는다 */
@@ -245,6 +250,8 @@ export interface SharedLine {
 export interface OwnLine {
   by: Seat
   own: 'open' | 'say'
+  /** 이 대본의 상황. 다른 상황의 말은 고르지 않는다 */
+  about?: ScriptTopic
 }
 
 export type ScriptLine = SharedLine | OwnLine

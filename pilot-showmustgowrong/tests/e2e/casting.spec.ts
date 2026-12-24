@@ -43,6 +43,16 @@ test('앉은 사람을 누르면 빠지고, 끌면 맞바뀌고, 대기하던 �
   await expect(page.getByTestId('plan-cue-sheet')).toBeDisabled()
 })
 
+test('처음 뽑힌 후보는 다시 불러와도 그대로다', async ({ page }) => {
+  const cardIds = () => candidates(page).evaluateAll((all) => all.map((card) => card.getAttribute('data-testid')))
+  await page.goto('/?seed=1')
+  await expect(candidates(page)).toHaveCount(6)
+  const drawn = await cardIds()
+  await page.goto('/?seed=2')
+  await expect(candidates(page)).toHaveCount(6)
+  expect(await cardIds()).toEqual(drawn)
+})
+
 test('다시 뽑으면 자리가 모두 빈다', async ({ page }) => {
   await openCueSheet(page)
   await page.getByTestId('back-to-casting').click()

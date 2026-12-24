@@ -445,6 +445,10 @@ describe('validateShow', () => {
       )
       const corners = { corner1: { open: '시작', say: ['{host} 씨'] } }
       expect(lineErrors({ ...FIXTURE_LINES, corners })).toContain('대본 오류: 모르는 토큰 {host} (a 코너 corner1)')
+      const situational = { corner1: { open: '시작', say: ['말'], about: { hospital: ['{host} 씨'] } } }
+      expect(lineErrors({ ...FIXTURE_LINES, corners: situational })).toContain(
+        '대본 오류: 모르는 토큰 {host} (a 코너 corner1)',
+      )
     })
   })
 

@@ -78,7 +78,6 @@ console.log(
 
 const { formatShowClock } = await import('@/app/labels')
 const { JUNE_LINEUP, LINEUP } = await import('@/content/lineup')
-const { NEWCOMERS } = await import('@/content/newcomers')
 const { PEOPLE } = await import('@/content/people')
 const { castLineup } = await import('@/content/seats')
 const { DEFAULT_CUE_SHEET, stageShow } = await import('@/content/cueSheet')
@@ -276,10 +275,9 @@ interface CastingRun {
 const CASTING_STRIDES = [1, 2, 4]
 
 function castings(): NamedLineup[] {
-  const everyone = [...PEOPLE, ...NEWCOMERS]
   return CASTING_STRIDES.flatMap((stride) =>
-    everyone.map((_, start) => {
-      const picked = Array.from({ length: 6 }, (_, order) => everyone[(start + order * stride) % everyone.length])
+    PEOPLE.map((_, start) => {
+      const picked = Array.from({ length: 6 }, (_, order) => PEOPLE[(start + order * stride) % PEOPLE.length])
       const [host, panel, guest, challenger, ...bench] = picked
       return {
         name: picked.map(({ shortName }) => shortName).join(', '),

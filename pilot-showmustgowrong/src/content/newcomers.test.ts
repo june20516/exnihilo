@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Broadcast } from '@/sim/engine'
 import { COMMON_HABITS } from './commonMind'
 import { EQUIPMENT, STAFF } from './lineup'
-import { NEWCOMERS } from './newcomers'
+import { CHET, DESTINY, TYLER, VASQUEZ } from './newcomers'
 import { MO, OKAFOR, PEOPLE, PRIYA, REX } from './people'
 import { castLineup } from './seats'
 import { TALK_SHOW } from './talkShow'
 import { tuned } from './tuning'
 import { COMMON_EMOTIONS, type PersonDef } from './types'
+
+const NEWCOMERS = [DESTINY, CHET, TYLER, VASQUEZ]
 
 const newcomer = (id: string): PersonDef => {
   const found = NEWCOMERS.find((person) => person.id === id)
@@ -42,6 +44,10 @@ async function openWith(challenger: PersonDef): Promise<Broadcast> {
 }
 
 describe('새 출연자', () => {
+  it('모두 섭외할 수 있다', () => {
+    expect(PEOPLE).toEqual(expect.arrayContaining(NEWCOMERS))
+  })
+
   it('존재감, 내성, 체급이 설계와 같다', () => {
     const stats = NEWCOMERS.map(({ id, presence, tolerance, weight }) => [id, presence, tolerance, weight])
     expect(stats).toEqual([
@@ -140,7 +146,7 @@ describe('새 출연자', () => {
     expect(lines.some((line) => line.includes('모에게 마술 소품을 날려 버린다'))).toBe(true)
   })
 
-  it('버릇은 대표 3~5개와 응답 1개이고, 이미 있는 사람들과 색과 터짐 문장이 겹치지 않는다', () => {
+  it('버릇은 대표 3~5개와 응답 1개이고, 모두의 색과 터짐 문장이 겹치지 않는다', () => {
     const common = new Set(COMMON_HABITS.map(({ id }) => id))
     for (const { id } of NEWCOMERS) {
       const habits = mindOf(id).habits.filter((habit) => !common.has(habit.id))
@@ -149,7 +155,7 @@ describe('새 출연자', () => {
       expect(habits.length - 1, id).toBeGreaterThanOrEqual(3)
       expect(habits.length - 1, id).toBeLessThanOrEqual(5)
     }
-    const everyone = [...PEOPLE, ...NEWCOMERS]
+    const everyone = PEOPLE
     expect(new Set(everyone.map(({ id }) => id)).size).toBe(everyone.length)
     expect(new Set(everyone.map(({ color }) => color)).size).toBe(everyone.length)
     for (const emotion of COMMON_EMOTIONS) {

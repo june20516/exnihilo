@@ -12,7 +12,6 @@ import { COMMON_EMOTIONS, SEATS } from './types'
 import { COMMON_HABITS } from './commonMind'
 import { stageShow } from './cueSheet'
 import { LINEUP } from './lineup'
-import { NEWCOMERS } from './newcomers'
 import { PEOPLE } from './people'
 import { castLineup } from './seats'
 import { actionOnly } from '@/test-support/fixtureEffect'
@@ -32,7 +31,7 @@ const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
 ]
 
 const allTexts = ({ corners, recover, recoverSelf, resume, stall }: PersonLines): string[] => [
-  ...Object.values(corners).flatMap(({ open, say }) => [open, ...say]),
+  ...Object.values(corners).flatMap(({ open, say, about = {} }) => [open, ...say, ...Object.values(about).flat()]),
   ...Object.values(recover).flat(),
   ...recoverSelf,
   ...resume,
@@ -83,7 +82,7 @@ function usedPhenomena(): string[] {
 }
 
 /** 섭외할 수 있는 사람과 그림을 기다리는 새 출연자 */
-const EVERYONE = [...PEOPLE, ...NEWCOMERS]
+const EVERYONE = PEOPLE
 
 describe('토크쇼 콘텐츠', () => {
   it('validateShow를 통과한다', () => {
@@ -218,6 +217,33 @@ describe('토크쇼 콘텐츠', () => {
       }
     })
 
+    it('대본마다 상황이 다른 코너는 자기 말 칸에 그 상황을 적는다', () => {
+      const topicsOf = (id: string) =>
+        corners
+          .find((corner) => corner.id === id)
+          ?.scripts.map((script) => [
+            ...new Set(script.flatMap((line) => ('own' in line && line.own === 'say' ? [line.about] : []))),
+          ])
+      expect(topicsOf('improv')).toEqual([['hospital'], ['elevator']])
+      expect(topicsOf('audienceStory')).toEqual([['plant'], ['badJokes']])
+    })
+
+    it('상황이 적힌 대본에서 누가 어느 자리에 앉아도 모든 칸을 채울 말이 있다', () => {
+      for (const { id, scripts } of corners) {
+        for (const script of scripts) {
+          for (const seat of SEATS) {
+            const says = script.flatMap((line) => (line.by === seat && 'own' in line && line.own === 'say' ? [line] : []))
+            for (const { name, lines } of EVERYONE) {
+              const corner = lines?.corners[id]
+              const about = says[0]?.about
+              const usable = [...(corner?.say ?? []), ...(about === undefined ? [] : (corner?.about?.[about] ?? []))]
+              expect(usable.length, `${name} ${id} ${about} ${seat}`).toBeGreaterThanOrEqual(says.length)
+            }
+          }
+        }
+      }
+    })
+
     it('공통 줄은 특정인에게만 맞는 말을 쓰지 않는다', () => {
       for (const line of scriptLines) {
         if ('text' in line) expect(line.text).not.toMatch(/박사님|선수|할머니/)
@@ -233,11 +259,15 @@ describe('토크쇼 콘텐츠', () => {
   })
 
   describe.each(EVERYONE.map((person) => [person.name, person] as const))('%s의 대사', (_name, { lines }) => {
-    it('코너마다 여는 말 하나와 할 말 셋, 수습과 버벅임을 정한 수만큼 갖는다', () => {
+    it('코너마다 여는 말 하나와 할 말 셋(상황이 나뉘면 상황마다 셋 이상), 수습과 버벅임을 정한 수만큼 갖는다', () => {
       if (lines === undefined) throw new Error('대사가 없습니다')
       const cornerIds = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool].map(({ id }) => id)
       expect(Object.keys(lines.corners).sort()).toEqual([...cornerIds].sort())
-      for (const [id, { say }] of Object.entries(lines.corners)) expect(say, id).toHaveLength(3)
+      for (const [id, { say, about = {} }] of Object.entries(lines.corners)) {
+        const situations = Object.values(about)
+        if (situations.length === 0) expect(say, id).toHaveLength(3)
+        for (const texts of situations) expect(say.length + texts.length, id).toBeGreaterThanOrEqual(3)
+      }
       for (const [kind, texts] of Object.entries(lines.recover)) expect(texts.length, kind).toBeGreaterThanOrEqual(2)
       expect(lines.recoverSelf.length).toBeGreaterThanOrEqual(2)
       expect(lines.resume.length).toBeGreaterThanOrEqual(2)

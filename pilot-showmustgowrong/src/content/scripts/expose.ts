@@ -17,7 +17,7 @@ export const EXPOSE_SCRIPTS: ScriptLine[][] = [
   ],
   [
     hostOpens,
-    panel('떨리는 건 {host} 씨 손 같은데요.'),
+    panel('저는 벌써 등에 땀이 나는데요.'),
     host('첫 폭로는 {guest} 씨 대기실 얘기입니다!'),
     guest.says,
     challenger('저도 봤습니다. 못 본 척하느라 힘들었어요.'),

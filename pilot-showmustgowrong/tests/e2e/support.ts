@@ -16,9 +16,9 @@ export async function startFromCasting(page: Page): Promise<void> {
   await startBroadcast(page)
 }
 
-/** 렉스 MC, 프리야 패널, 오카포 게스트, 모 도전자, 준 대기 */
+/** 렉스 MC, 프리야 패널, 오카포 게스트, 모 도전자, 준과 데스티니 대기 */
 const BASIC_CASTING: Casting = {
-  candidates: ['rex', 'priya', 'okafor', 'mo', 'june'],
+  candidates: ['rex', 'priya', 'okafor', 'mo', 'june', 'destiny'],
   seats: { host: 'rex', panel: 'priya', guest: 'okafor', challenger: 'mo' },
 }
 

@@ -19,7 +19,7 @@ import type { BroadcastSetup } from '@/sim/engine'
 import { BroadcastScreen } from './BroadcastScreen'
 import { benchOf, drawCasting, seatedAll, type Casting } from './casting'
 import { CastingScreen } from './CastingScreen'
-import { loadCasting, saveCasting } from './castingStorage'
+import { openCasting, saveCasting } from './castingStorage'
 import type { CueSheetDraft } from './cueSheetDraft'
 import { CueSheetScreen } from './CueSheetScreen'
 import {
@@ -84,7 +84,7 @@ const TUNING_WAS_RELOADED = takeTuningReloaded(tabStorage())
 
 export default function App() {
   const storage = useMemo(() => tabStorage(), [])
-  const [casting, setCasting] = useState(() => loadCasting(storage, PERSON_IDS) ?? drawCasting(PERSON_IDS, nextSeed()))
+  const [casting, setCasting] = useState(() => openCasting(storage, PERSON_IDS, nextSeed()))
   const cast = useMemo(() => castFrom(casting), [casting])
   const [sheet, setSheet] = useState<CueSheetDraft>(() => loadCueSheet(storage, TALK_SHOW_TEMPLATE, STANDING_ORDERS))
   const [notice, setNotice] = useState<string | null>(TUNING_WAS_RELOADED ? RELOADED_NOTICE : null)

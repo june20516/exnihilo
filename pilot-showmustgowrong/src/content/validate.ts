@@ -321,7 +321,10 @@ const SCRIPT_LINE_MAX_LENGTH = 40
 /** 한 사람의 대사 묶음과 그 이름. 진행자 멘트는 종류마다 하나 이상 있어야 한다 */
 function linesByGroup({ corners, recover, recoverSelf, resume, stall }: PersonLines): [string, string[]][] {
   return [
-    ...Object.entries(corners).map(([id, { open, say }]): [string, string[]] => [`코너 ${id}`, [open, ...say]]),
+    ...Object.entries(corners).map(([id, { open, say, about = {} }]): [string, string[]] => [
+      `코너 ${id}`,
+      [open, ...say, ...Object.values(about).flat()],
+    ]),
     ...Object.entries(recover).map(([kind, lines]): [string, string[]] => [`수습 ${kind}`, lines]),
     ['자기 사고 수습', recoverSelf],
     ['복귀', resume],

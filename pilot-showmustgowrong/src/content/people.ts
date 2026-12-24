@@ -3,6 +3,7 @@ import { MO_MIND } from './minds/mo'
 import { OKAFOR_MIND } from './minds/okafor'
 import { PRIYA_MIND } from './minds/priya'
 import { REX_MIND } from './minds/rex'
+import { CHET, DESTINY, TYLER, VASQUEZ } from './newcomers'
 import { ATHLETE_TAG, type ActionDef, type PersonDef } from './types'
 import { JUNE_LINES } from './voices/june'
 import { MO_LINES } from './voices/mo'
@@ -220,4 +221,14 @@ export const JUNE: PersonDef = {
   ],
 }
 
-export const PEOPLE: readonly PersonDef[] = [REX, PRIYA, OKAFOR, MO, JUNE]
+export const PEOPLE: readonly PersonDef[] = [
+  REX,
+  PRIYA,
+  OKAFOR,
+  MO,
+  JUNE,
+  DESTINY,
+  CHET,
+  TYLER,
+  VASQUEZ,
+]

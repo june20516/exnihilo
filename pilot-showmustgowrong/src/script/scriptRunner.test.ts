@@ -297,6 +297,21 @@ describe('사람 줄', () => {
     expect(texts[2]).toBe('끝')
   })
 
+  it('상황이 적힌 칸은 그 상황의 말과 언제든 되는 말에서만 고른다', () => {
+    const lines = {
+      ...FIXTURE_LINES,
+      corners: {
+        [TALK_SHOW.corners[0].id]: { open: '연다', say: ['언제든'], about: { hospital: ['병원'], elevator: ['승강기'] } },
+      },
+    }
+    const inHospital: ScriptLine = { by: 'host', own: 'say', about: 'hospital' }
+    const script: ScriptLine[] = [inHospital, inHospital, inHospital, { by: 'guest', text: '끝' }]
+    const { read, texts } = openWith(script, [{ ...talker('rex', '렉스', 'host'), lines }, PERFORMERS[1]])
+    for (let i = 0; i < 3; i++) read()
+    expect(texts.slice(0, 2).sort()).toEqual(['병원', '언제든'])
+    expect(texts[2]).toBe('끝')
+  })
+
   it('MC는 자기 말로 코너를 열고, 이 코너의 대사가 없는 사람의 칸은 건너뛴다', () => {
     const script: ScriptLine[] = [{ by: 'host', own: 'open' }, says('guest'), { by: 'host', text: '다음' }]
     const { read, texts } = openWith(script, [talker('rex', '렉스', 'host'), PERFORMERS[1]])

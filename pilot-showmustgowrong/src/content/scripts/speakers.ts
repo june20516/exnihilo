@@ -1,12 +1,23 @@
-import type { OwnLine, Seat, SharedLine } from '../types'
+import type { OwnLine, ScriptTopic, Seat, SharedLine } from '../types'
+
+interface Speaker {
+  (text: string): SharedLine
+  says: OwnLine
+  saysAbout: (topic: ScriptTopic) => OwnLine
+}
 
 /**
  * 대본에서 말하는 자리. 이름이 아니라 자리로 적어 누가 앉아도 쓸 수 있다.
  * - guest('…'): 누가 앉든 같은 줄. 특정인에게만 맞는 말("박사님", "선수")은 쓰지 않는다
  * - guest.says: 앉은 사람이 자기 대사로 채우는 칸
+ * - guest.saysAbout('hospital'): 그 상황에 맞는 자기 대사로 채우는 칸
  */
-function speaker(by: Seat): ((text: string) => SharedLine) & { says: OwnLine } {
-  return Object.assign((text: string): SharedLine => ({ by, text }), { says: { by, own: 'say' } satisfies OwnLine })
+function speaker(by: Seat): Speaker {
+  const says: OwnLine = { by, own: 'say' }
+  return Object.assign((text: string): SharedLine => ({ by, text }), {
+    says,
+    saysAbout: (about: ScriptTopic): OwnLine => ({ ...says, about }),
+  })
 }
 
 export const host = speaker('host')

@@ -12,7 +12,7 @@ import {
   SCRIPT_STALL_SECONDS,
   STEP_SECONDS,
 } from '@/content/balance'
-import type { PerformerDef, PersonLines, ScriptLine, Seat, ShowDef } from '@/content/types'
+import type { OwnLine, PerformerDef, PersonLines, ScriptLine, Seat, ShowDef } from '@/content/types'
 import { createRng, forkSeed, nextInt, type RngState } from '@/kit/rng'
 import type { StepReport } from '@/sim/engineTypes'
 import type { PhenomenonEvent } from '@/sim/phenomena'
@@ -201,17 +201,18 @@ export class ScriptRunner {
     if (speaker === null) return line.by === HOST ? this.hostGone() : null
     const text =
       'own' in line
-        ? this.ownLine(speaker, line.own)
+        ? this.ownLine(speaker, line)
         : fillScriptText(line.text, (seat) => this.speakerOf(seat)?.shortName ?? null)
     return text === null ? null : { kind: 'script', speakerId: speaker.id, text }
   }
 
   /** 그 사람이 이 코너에서 할 자기 말. 다 했으면 null */
-  private ownLine({ id, lines }: PerformerDef, own: 'open' | 'say'): string | null {
+  private ownLine({ id, lines }: PerformerDef, { own, about }: OwnLine): string | null {
     const corner = lines?.corners[this.show.corners[this.cornerIndex].id]
     if (corner === undefined) return null
     if (own === 'open') return corner.open
-    const fresh = corner.say.filter((text) => !this.saidLines.has(`${id}:${text}`))
+    const situational = about === undefined ? [] : (corner.about?.[about] ?? [])
+    const fresh = [...corner.say, ...situational].filter((text) => !this.saidLines.has(`${id}:${text}`))
     if (fresh.length === 0) return null
     const text = this.pick(fresh)
     this.saidLines.add(`${id}:${text}`)

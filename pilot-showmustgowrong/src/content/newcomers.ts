@@ -10,8 +10,7 @@ import { TYLER_LINES } from './voices/tyler'
 import { VASQUEZ_LINES } from './voices/vasquez'
 
 /**
- * 그림을 기다리는 새 출연자(섭외 spec 5절). 화면은 포즈 그림이 없는 사람을 그리지 못하므로,
- * 그림이 생기면 people.ts의 PEOPLE에 넣는다. 성격과 대사는 이미 엔진과 콘텐츠 검사를 거친다.
+ * 섭외와 함께 들어온 출연자 넷(섭외 spec 5절). 섭외할 수 있는 사람 전체는 people.ts의 PEOPLE이다.
  */
 
 /** 과거 시즌의 분량을 잊지 못한 리얼리티 스타 */
@@ -154,5 +153,3 @@ export const VASQUEZ: PersonDef = {
     },
   ],
 }
-
-export const NEWCOMERS: readonly PersonDef[] = [DESTINY, CHET, TYLER, VASQUEZ]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Casting } from './casting'
-import { CASTING_STORAGE_KEY, loadCasting, saveCasting } from './castingStorage'
+import { CASTING_STORAGE_KEY, loadCasting, openCasting, saveCasting } from './castingStorage'
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
 const CASTING: Casting = {
@@ -25,6 +25,12 @@ describe('섭외 저장', () => {
     const storage = storageWith(null)
     saveCasting(storage, CASTING)
     expect(loadCasting(storage, IDS)).toEqual(CASTING)
+  })
+
+  it('처음 뽑은 후보도 남겨서 다시 열면 같은 사람들이다', () => {
+    const storage = storageWith(null)
+    const first = openCasting(storage, IDS, 1)
+    expect(openCasting(storage, IDS, 2)).toEqual(first)
   })
 
   const { seats, candidates } = CASTING

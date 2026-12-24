@@ -107,7 +107,7 @@ export const VASQUEZ_MIND: MindDef = {
     },
     {
       id: 'potion',
-      line: '정체 모를 물약을 홀짝인다',
+      line: '정체불명의 물약을 홀짝인다',
       recall: '물약을 홀짝이던',
       noun: '물약',
       emote: '🧪',

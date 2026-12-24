@@ -1,6 +1,6 @@
 /** 뽑은 후보와 앉힌 자리를 같은 탭 안에 남긴다 */
 import { SEATS } from '@/content/types'
-import { CANDIDATE_COUNT, type Casting } from './casting'
+import { CANDIDATE_COUNT, drawCasting, type Casting } from './casting'
 import { readJson, writeItem } from './tabStorage'
 
 export const CASTING_STORAGE_KEY = 'exnihilo.showmustgowrong.casting'
@@ -32,4 +32,13 @@ export function loadCasting(storage: Storage | null, personIds: readonly string[
 
 export function saveCasting(storage: Storage | null, casting: Casting): void {
   writeItem(storage, CASTING_STORAGE_KEY, JSON.stringify(casting))
+}
+
+/** 남은 섭외를 잇고, 없으면 새로 뽑아 남긴다. 다시 불러와도 후보가 바뀌지 않는다 */
+export function openCasting(storage: Storage | null, personIds: readonly string[], seed: number): Casting {
+  const saved = loadCasting(storage, personIds)
+  if (saved !== null) return saved
+  const drawn = drawCasting(personIds, seed)
+  saveCasting(storage, drawn)
+  return drawn
 }
