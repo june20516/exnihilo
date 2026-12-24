@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TunableDef } from '@/kit/tuning/tuning'
-import { FIXTURE_HOST_LINES } from '@/test-support/fixtureHostLines'
+import { FIXTURE_LINES } from '@/test-support/fixtureLines'
 import { fixtureColor } from '@/test-support/fixtureColor'
 import { COMMON_EMOTION_DEFS } from './emotions'
 import type {
@@ -13,7 +13,7 @@ import type {
   EmotionDef,
   EquipmentDef,
   HabitDef,
-  HostLines,
+  PersonLines,
   MindDef,
   PerformerDef,
   ReactionDef,
@@ -75,7 +75,7 @@ const show: ShowDef = {
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: [],
-  hostLines: FIXTURE_HOST_LINES,
+  hostGone: '(진행자 없음)',
   corners: [
     corner('corner1', 'tag-a'),
     corner('corner2', 'tag-b'),
@@ -432,17 +432,19 @@ describe('validateShow', () => {
       expect(cornerErrors(scripted(line('{guest:은} 안녕')))).toContain('대본 오류: 모르는 토큰 {guest:은} (corner1)')
     })
 
-    it('비어 있는 진행자 멘트와 토큰이 든 멘트는 오류', () => {
-      const hostErrors = (hostLines: HostLines) =>
-        validateShow({ ...show, hostLines }, performers, [makeStaff()], equipment)
-      const { recover } = FIXTURE_HOST_LINES
-      expect(hostErrors({ ...FIXTURE_HOST_LINES, recover: { ...recover, impact: [] } })).toContain(
-        '대본 오류: 멘트 없음 (수습 impact)',
+    it('비어 있는 멘트와 토큰이 든 대사는 누구의 무엇인지 알린다', () => {
+      const lineErrors = (lines: PersonLines) =>
+        validateShow(show, [makePerformer('a', { lines })], [makeStaff()], equipment)
+      const { recover } = FIXTURE_LINES
+      expect(lineErrors({ ...FIXTURE_LINES, recover: { ...recover, impact: [] } })).toContain(
+        '대본 오류: 멘트 없음 (a 수습 impact)',
       )
-      expect(hostErrors({ ...FIXTURE_HOST_LINES, stall: [] })).toContain('대본 오류: 멘트 없음 (버벅임)')
-      expect(hostErrors({ ...FIXTURE_HOST_LINES, resume: ['{guest} 씨'] })).toContain(
-        '대본 오류: 모르는 토큰 {guest} (복귀)',
+      expect(lineErrors({ ...FIXTURE_LINES, stall: [] })).toContain('대본 오류: 멘트 없음 (a 버벅임)')
+      expect(lineErrors({ ...FIXTURE_LINES, resume: ['{guest} 씨'] })).toContain(
+        '대본 오류: 모르는 토큰 {guest} (a 복귀)',
       )
+      const corners = { corner1: { open: '시작', say: ['{host} 씨'] } }
+      expect(lineErrors({ ...FIXTURE_LINES, corners })).toContain('대본 오류: 모르는 토큰 {host} (a 코너 corner1)')
     })
   })
 

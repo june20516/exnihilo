@@ -7,7 +7,8 @@ import { TUNABLES } from './tuning'
 import {
   BACKDROP_KINDS,
   COMMON_EMOTIONS,
-  SCRIPT_TAGS,
+  PERSONAL_TAGS,
+  SEATS,
   type ActionDef,
   type DirectiveDef,
   type EmotionDef,
@@ -16,6 +17,7 @@ import {
   type HabitDef,
   type MindDef,
   type PerformerDef,
+  type PersonLines,
   type ReactionDef,
   type ShowDef,
   type StaffDef,
@@ -316,7 +318,18 @@ export function validateStandingOrder(order: StandingOrderDef, show: ShowDef): s
 /** 자막 한 줄의 최대 글자 수(공백 포함, 이름을 채운 뒤). 작은 송출 화면에서 두 줄 안에 든다 */
 const SCRIPT_LINE_MAX_LENGTH = 40
 
-/** 대본과 진행자 멘트의 문구를 본다. 말할 사람이 무대에 없는 줄은 방송에서 건너뛰므로 오류가 아니다 */
+/** 한 사람의 대사 묶음과 그 이름. 진행자 멘트는 종류마다 하나 이상 있어야 한다 */
+function linesByGroup({ corners, recover, recoverSelf, resume, stall }: PersonLines): [string, string[]][] {
+  return [
+    ...Object.entries(corners).map(([id, { open, say }]): [string, string[]] => [`코너 ${id}`, [open, ...say]]),
+    ...Object.entries(recover).map(([kind, lines]): [string, string[]] => [`수습 ${kind}`, lines]),
+    ['자기 사고 수습', recoverSelf],
+    ['복귀', resume],
+    ['버벅임', stall],
+  ]
+}
+
+/** 대본과 출연자 대사의 문구를 본다. 말할 사람이 무대에 없는 줄은 방송에서 건너뛰므로 오류가 아니다 */
 function checkScripts(show: ShowDef, performers: PerformerDef[]): string[] {
   const errors: string[] = []
   const longestName = performers.reduce(
@@ -338,20 +351,19 @@ function checkScripts(show: ShowDef, performers: PerformerDef[]): string[] {
   for (const { id, scripts } of show.corners) {
     for (const script of scripts) {
       if (script.length === 0) errors.push(`대본 오류: 빈 대본 (${id})`)
-      for (const { text } of script) checkText(text, id, SCRIPT_TAGS)
+      for (const line of script) {
+        if ('text' in line) checkText(line.text, id, SEATS)
+      }
     }
   }
-  const { recover, recoverSelf, resume, stall, hostGone } = show.hostLines
-  const hostGroups: [string, string[]][] = [
-    ...Object.entries(recover).map(([kind, lines]): [string, string[]] => [`수습 ${kind}`, lines]),
-    ['진행자 자신의 수습', recoverSelf],
-    ['복귀', resume],
-    ['버벅임', stall],
-    ['진행자 이탈', [hostGone]],
-  ]
-  for (const [owner, lines] of hostGroups) {
-    if (lines.length === 0) errors.push(`대본 오류: 멘트 없음 (${owner})`)
-    for (const text of lines) checkText(text, owner, [])
+  checkText(show.hostGone, '진행자 이탈', [])
+  for (const { id, lines } of performers) {
+    if (lines === undefined) continue
+    for (const [group, texts] of linesByGroup(lines)) {
+      const owner = `${id} ${group}`
+      if (texts.length === 0) errors.push(`대본 오류: 멘트 없음 (${owner})`)
+      for (const text of texts) checkText(text, owner, [])
+    }
   }
   return errors
 }
@@ -388,7 +400,8 @@ export function validateShow(
   }
 
   // 대상·조건 태그는 이 출연자 하나가 아니라 쇼 전체 출연자 태그의 합집합에서 찾는다.
-  const knownTags = new Set(performers.flatMap((p) => p.tags))
+  // 자리와 개인 태그는 이번 방송에 그 사람이 없어도 아는 태그다.
+  const knownTags = new Set<string>([...SEATS, ...PERSONAL_TAGS, ...performers.flatMap((p) => p.tags)])
   const knownCameraIds = new Set(show.cameras.map((c) => c.id))
   const knownBackdrops: ReadonlySet<string> = new Set(BACKDROP_KINDS)
   for (const camera of show.cameras) {

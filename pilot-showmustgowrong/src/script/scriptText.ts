@@ -1,15 +1,18 @@
+import { SEATS, type Seat } from '@/content/types'
 import { applyParticle } from '@/sim/narration'
 
-/** 대본 토큰: {guest}, 조사가 붙은 {guest:을} 등. 이름 자리는 출연자 태그다 */
+/** 대본 토큰: {guest}, 조사가 붙은 {guest:을} 등. 이름은 방송의 자리다 */
 export const SCRIPT_TOKEN = /\{(\w+)(?::(이|을|와|에게))?\}/g
 
-/** 태그 토큰을 그 출연자의 이름으로 채운다. 태그에 맞는 활동 출연자가 없으면 null */
-export function fillScriptText(text: string, nameOfTag: (tag: string) => string | null): string | null {
+const isSeat = (name: string): name is Seat => SEATS.some((seat) => seat === name)
+
+/** 자리 토큰을 그 자리 출연자의 이름으로 채운다. 자리가 비었거나 모르는 토큰이면 null */
+export function fillScriptText(text: string, nameOfSeat: (seat: Seat) => string | null): string | null {
   let filled = ''
   let last = 0
   for (const match of text.matchAll(SCRIPT_TOKEN)) {
     const [token, tag, particle] = match
-    const name = nameOfTag(tag)
+    const name = isSeat(tag) ? nameOfSeat(tag) : null
     if (name === null) return null
     filled += text.slice(last, match.index) + applyParticle(name, particle)
     last = match.index + token.length

@@ -8,15 +8,16 @@ import { type FloorPoint, floorDistance, yawBetween } from '@/sim/vec'
 import type { Reason } from '@/sim/emotion'
 import { burstLine, habitLine, stageLine } from '@/sim/narration'
 import type { PhenomenonEvent } from '@/sim/phenomena'
-import { COMMON_EMOTIONS } from './types'
+import { COMMON_EMOTIONS, SEATS } from './types'
 import { COMMON_HABITS } from './commonMind'
 import { stageShow } from './cueSheet'
 import { LINEUP } from './lineup'
+import { PEOPLE } from './people'
+import { castLineup } from './seats'
 import { actionOnly } from '@/test-support/fixtureEffect'
 import { TALK_SHOW, TALK_SHOW_TEMPLATE } from './talkShow'
-import type { ActionDef, PerformerDef, PhenomenonKind, Trigger } from './types'
+import type { ActionDef, PerformerDef, PersonLines, PhenomenonKind, Trigger } from './types'
 import { validateShow } from './validate'
-import { fillScriptText } from '@/script/scriptText'
 
 const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
   'gaze',
@@ -27,6 +28,14 @@ const BASIC_PHENOMENA: readonly PhenomenonKind[] = [
   'darkness',
   'exposure',
   'silence',
+]
+
+const allTexts = ({ corners, recover, recoverSelf, resume, stall }: PersonLines): string[] => [
+  ...Object.values(corners).flatMap(({ open, say }) => [open, ...say]),
+  ...Object.values(recover).flat(),
+  ...recoverSelf,
+  ...resume,
+  ...stall,
 ]
 
 const allPerformers = [...LINEUP.performers, ...LINEUP.bench]
@@ -180,39 +189,65 @@ describe('토크쇼 콘텐츠', () => {
 
   describe('코너 대본', () => {
     const corners = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool]
-    const nameOfTag = (tag: string) =>
-      LINEUP.performers.find((performer) => performer.tags.includes(tag))?.shortName ?? null
+    const scriptLines = corners.flatMap(({ scripts }) => scripts.flat())
 
-    it('코너마다 대본 2벌, 벌마다 10~12줄이고 첫 줄은 host다', () => {
+    it('코너마다 대본 2벌, 벌마다 10~12줄이고 첫 줄은 MC가 자기 말로 연다', () => {
       for (const { id, scripts } of corners) {
         expect(scripts, id).toHaveLength(2)
         for (const script of scripts) {
           expect(script.length, id).toBeGreaterThanOrEqual(10)
           expect(script.length, id).toBeLessThanOrEqual(12)
-          expect(script[0].by, id).toBe('host')
+          expect(script[0], id).toEqual({ by: 'host', own: 'open' })
           expect(new Set(script.map(({ by }) => by).filter((by) => by !== 'host')).size, id).toBeGreaterThanOrEqual(2)
         }
       }
     })
 
-    it('기본 라인업에서 건너뛰는 줄이 없다', () => {
-      for (const line of corners.flatMap(({ scripts }) => scripts.flat())) {
-        expect(nameOfTag(line.by), line.text).not.toBeNull()
-        expect(fillScriptText(line.text, nameOfTag), line.text).not.toBeNull()
+    it('한 대본에서 한 자리에 자기 말 칸이 대사 수보다 많지 않다', () => {
+      for (const { id, scripts } of corners) {
+        for (const script of scripts) {
+          for (const seat of SEATS) {
+            const says = script.filter((line) => line.by === seat && 'own' in line && line.own === 'say')
+            expect(says.length, `${id} ${seat}`).toBeLessThanOrEqual(3)
+          }
+        }
+      }
+    })
+
+    it('공통 줄은 특정인에게만 맞는 말을 쓰지 않는다', () => {
+      for (const line of scriptLines) {
+        if ('text' in line) expect(line.text).not.toMatch(/박사님|선수|할머니/)
       }
     })
 
     it('같은 줄이 두 번 나오지 않는다', () => {
-      const { recover, recoverSelf, resume, stall } = TALK_SHOW_TEMPLATE.hostLines
-      const texts = [
-        ...corners.flatMap(({ scripts }) => scripts.flat().map(({ text }) => text)),
-        ...Object.values(recover).flat(),
-        ...recoverSelf,
-        ...resume,
-        ...stall,
-      ]
-      expect(new Set(texts).size).toBe(texts.length)
+      const shared = scriptLines.flatMap((line) => ('text' in line ? [line.text] : []))
+      const own = PEOPLE.flatMap(({ lines }) => (lines === undefined ? [] : allTexts(lines)))
+      const texts = [...shared, ...own]
+      expect(texts.filter((text, index) => texts.indexOf(text) !== index)).toEqual([])
     })
+  })
+
+  describe.each(PEOPLE.map((person) => [person.name, person] as const))('%s의 대사', (_name, { lines }) => {
+    it('코너마다 여는 말 하나와 할 말 셋, 수습과 버벅임을 정한 수만큼 갖는다', () => {
+      if (lines === undefined) throw new Error('대사가 없습니다')
+      const cornerIds = [TALK_SHOW_TEMPLATE.opening, ...TALK_SHOW_TEMPLATE.cornerPool].map(({ id }) => id)
+      expect(Object.keys(lines.corners).sort()).toEqual([...cornerIds].sort())
+      for (const [id, { say }] of Object.entries(lines.corners)) expect(say, id).toHaveLength(3)
+      for (const [kind, texts] of Object.entries(lines.recover)) expect(texts.length, kind).toBeGreaterThanOrEqual(2)
+      expect(lines.recoverSelf.length).toBeGreaterThanOrEqual(2)
+      expect(lines.resume.length).toBeGreaterThanOrEqual(2)
+      expect(lines.stall.length).toBeGreaterThanOrEqual(3)
+    })
+  })
+
+  it('누구를 어느 자리에 앉혀도 콘텐츠 검증을 통과한다', () => {
+    // 한 칸씩 돌려 앉히면 모두가 모든 자리에 한 번씩 앉는다
+    for (let turn = 0; turn < PEOPLE.length; turn++) {
+      const [host, panel, guest, challenger, ...bench] = PEOPLE.map((_, index) => PEOPLE[(index + turn) % PEOPLE.length])
+      const { performers, bench: waiting } = castLineup({ host, panel, guest, challenger }, bench)
+      expect(validateShow(TALK_SHOW, [...performers, ...waiting], LINEUP.staff, LINEUP.equipment)).toEqual([])
+    }
   })
 
   it('스태프의 기준 방향 지시 설명은 성향 문구처럼 기준 방향(추적 중이면 대상)으로 쓴다', () => {

@@ -1,7 +1,8 @@
-import type { HostLines } from '@/content/types'
+import type { PersonLines } from '@/content/types'
 
-/** 시험용 진행자 멘트. 종류마다 문구가 달라 어떤 멘트가 나왔는지 알 수 있다 */
-export const FIXTURE_HOST_LINES: HostLines = {
+/** 시험용 대사. 종류마다 문구가 달라 어떤 멘트가 나왔는지 알 수 있다 */
+export const FIXTURE_LINES: PersonLines = {
+  corners: {},
   recover: {
     noise: ['소음 수습'],
     impact: ['충돌 수습'],
@@ -13,5 +14,4 @@ export const FIXTURE_HOST_LINES: HostLines = {
   recoverSelf: ['내 탓 수습'],
   resume: ['복귀'],
   stall: ['버벅임 하나', '버벅임 둘', '버벅임 셋'],
-  hostGone: '(진행자 없음)',
 }

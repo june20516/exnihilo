@@ -93,14 +93,57 @@ export interface DirectiveDef {
 export type Weight = 'light' | 'normal' | 'heavy'
 export type Tolerance = 'low' | 'normal' | 'high' | 'max'
 
-export interface PerformerDef {
+/** 방송의 자리. 순서대로 home spot에 선다. 자리 이름이 곧 상대를 찾는 태그다 */
+export const SEATS = ['host', 'panel', 'guest', 'challenger'] as const
+export type Seat = (typeof SEATS)[number]
+
+/** 자리와 상관없이 덩치 큰 운동선수에게 붙는 개인 태그 */
+export const ATHLETE_TAG = 'athlete'
+/** 사람에게 붙는 태그 전체. 이번 방송에 그 사람이 없어도 아는 태그다 */
+export const PERSONAL_TAGS = [ATHLETE_TAG] as const
+
+/** 한 코너에서 이 사람이 하는 말 */
+export interface CornerLines {
+  /** MC일 때 코너를 여는 말 */
+  open: string
+  /** 어느 자리에서든 할 수 있는 말 */
+  say: string[]
+}
+
+/** 사람이 갖는 대사. 어느 자리에 앉아도 자기 말투로 말한다. 토큰을 쓰지 않는다 */
+export interface PersonLines {
+  /** 코너 id별 대사 */
+  corners: Record<string, CornerLines>
+  /** MC일 때 사고 종류별 수습 멘트 */
+  recover: Record<Exclude<PhenomenonKind, 'gaze' | 'silence'>, string[]>
+  /** MC일 때 자신이 낸 사고의 수습 멘트 */
+  recoverSelf: string[]
+  /** MC일 때 큰 사고를 수습한 뒤 대본으로 돌아가는 멘트 */
+  resume: string[]
+  /** MC일 때 정적이 길면 시간을 끄는 멘트 */
+  stall: string[]
+}
+
+/** 자리의 기본 행동 대신 이 사람이 코너를 여는 방식 */
+export interface SeatOpener {
+  /** 큐시트 카드의 "시작할 때" 한 줄. 자리 토큰을 쓴다 */
+  summary: string
+  action: ActionDef
+}
+
+/** 자리가 정해진 방송용 출연자 */
+export interface PerformerDef extends PersonDef {
+  /** 맡은 자리의 이름(예: "MC") */
+  role: string
+}
+
+/** 섭외할 수 있는 사람. 자리에 앉히면(takeSeat) 자리 이름, 태그, 지시가 붙는다 */
+export interface PersonDef {
   id: string
   name: string
   shortName: string
   /** 화면에서 이 출연자를 가리키는 색(#RRGGBB). 출연자끼리 겹치지 않는다 */
   color: string
-  /** 연쇄 역할 한 단어(예: "MC") */
-  role: string
   /** 무엇을 받으면 무엇을 일으키는지 한 줄 */
   tendency: string
   presence: 1 | 2 | 3
@@ -114,6 +157,10 @@ export interface PerformerDef {
   hitViolenceMultiplier?: number
   /** 없으면 감정·버릇·터짐이 없는 출연자다 */
   mind?: MindDef
+  /** 없으면 말이 없는 출연자다 */
+  lines?: PersonLines
+  /** 자리별로 코너를 여는 자기만의 행동 */
+  openers?: Partial<Record<Seat, SeatOpener>>
 }
 
 export interface StaffDirectiveDef {
@@ -186,34 +233,24 @@ export interface EmotionGain {
   factor: number
 }
 
-/** 대본에서 말하거나 불릴 수 있는 출연자 태그 */
-export const SCRIPT_TAGS = ['host', 'panel', 'guest', 'athlete'] as const
-export type ScriptTag = (typeof SCRIPT_TAGS)[number]
-
-/** 대본 한 줄. text의 {guest} 같은 토큰은 그 태그 출연자의 shortName으로 채운다 */
-export interface ScriptLine {
-  by: ScriptTag
+/** 누가 앉든 같은 줄. text의 {guest} 같은 토큰은 그 자리 출연자의 shortName으로 채운다 */
+export interface SharedLine {
+  by: Seat
   text: string
 }
 
-/** 사고와 정적에 진행자가 하는 말(큐시트 spec 4.2) */
-export interface HostLines {
-  /** 사고 종류별 수습 멘트 */
-  recover: Record<Exclude<PhenomenonKind, 'gaze' | 'silence'>, string[]>
-  /** 진행자 자신이 낸 사고의 수습 멘트 */
-  recoverSelf: string[]
-  /** 큰 사고를 수습한 뒤 대본으로 돌아가는 멘트 */
-  resume: string[]
-  /** 정적이 길 때 시간을 끄는 멘트 */
-  stall: string[]
-  /** 진행자가 이탈했을 때의 안내 */
-  hostGone: string
+/** 그 자리에 앉은 사람이 자기 대사로 채우는 칸. open은 코너를 여는 말, say는 아직 안 한 말 하나다 */
+export interface OwnLine {
+  by: Seat
+  own: 'open' | 'say'
 }
+
+export type ScriptLine = SharedLine | OwnLine
 
 export interface CornerDef {
   id: string
   label: string
-  /** 큐시트 카드의 "시작할 때" 한 줄 */
+  /** 큐시트 카드의 "시작할 때" 한 줄. 자리 토큰({host:이} 등)을 쓴다 */
   startSummary: string
   /** 큐시트 카드의 "코너 내내" 한 줄. 효과가 없으면 null */
   effectSummary: string | null
@@ -262,7 +299,8 @@ export interface ShowDef {
   /** 쇼 속성 태그(쇼 속성에 따라 버릇·터짐 문장이 갈린다) */
   traits: string[]
   corners: [CornerDef, CornerDef, CornerDef]
-  hostLines: HostLines
+  /** 진행자가 이탈했을 때의 안내 */
+  hostGone: string
   cameras: CameraDef[]
   homeSpots: FloorPoint[]
   benchSpot: FloorPoint

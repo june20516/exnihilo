@@ -5,7 +5,7 @@ import type { CornerDef, EventIntensity, PerformerDef, PhenomenonKind, ScriptLin
 import type { StepReport } from '@/sim/engineTypes'
 import type { PhenomenonEvent } from '@/sim/phenomena'
 import { fixtureColor } from '@/test-support/fixtureColor'
-import { FIXTURE_HOST_LINES } from '@/test-support/fixtureHostLines'
+import { FIXTURE_LINES } from '@/test-support/fixtureLines'
 import { ScriptRunner } from './scriptRunner'
 
 const steps = (seconds: number) => Math.round(seconds / STEP_SECONDS)
@@ -24,13 +24,14 @@ const performer = (id: string, shortName: string, tag: string): PerformerDef => 
   reactions: [],
   directives: [],
   misfire: 'never',
+  lines: FIXTURE_LINES,
 })
 const PERFORMERS = [
   performer('rex', '렉스', 'host'),
   performer('okafor', '오카포', 'guest'),
   performer('priya', '프리야', 'panel'),
 ]
-const ALL = PERFORMERS.map(({ id }) => id)
+const ALL = { host: 'rex', guest: 'okafor', panel: 'priya' }
 
 const FIRST: ScriptLine[] = [
   { by: 'host', text: '첫 줄입니다' },
@@ -45,7 +46,7 @@ function showWith(...scripts: ScriptLine[][][]): ShowDef {
     ...corner,
     scripts: scripts[index] ?? [SECOND],
   }))
-  return { ...TALK_SHOW, corners: [a, b, c], hostLines: FIXTURE_HOST_LINES }
+  return { ...TALK_SHOW, corners: [a, b, c], hostGone: '(진행자 없음)' }
 }
 
 const report = (overrides: Partial<StepReport> = {}): StepReport => ({
@@ -55,7 +56,7 @@ const report = (overrides: Partial<StepReport> = {}): StepReport => ({
   events: [],
   cornerEventIds: [],
   silenceLevel: 0,
-  activeIds: ALL,
+  seatIds: ALL,
   ...overrides,
 })
 
@@ -113,7 +114,7 @@ describe('대본 진행', () => {
 
   it('말할 사람이나 문장 속 인물이 없으면 그 줄을 건너뛴다', () => {
     const { wait, text } = open()
-    wait(5, { activeIds: ['rex', 'priya'] })
+    wait(5, { seatIds: { host: 'rex', panel: 'priya' } })
     expect(text()).toBe('넷째 줄')
   })
 
@@ -256,7 +257,7 @@ describe('버벅임과 진행자 이탈', () => {
   })
 
   it('진행자가 이탈하면 진행자 줄, 수습, 버벅임이 모두 hostGone(system)이다', () => {
-    const gone = { activeIds: ['okafor', 'priya'] }
+    const gone = { seatIds: { guest: 'okafor', panel: 'priya' } }
     const system = { kind: 'system', speakerId: null, text: '(진행자 없음)' }
     const { runner, wait, text } = open()
     wait(5, gone)
@@ -267,5 +268,49 @@ describe('버벅임과 진행자 이탈', () => {
     expect(runner.caption()).toEqual(system)
     runner.advance(report({ ...gone, events: [incident(1)] }))
     expect(runner.caption()).toEqual(system)
+  })
+})
+
+describe('사람 줄', () => {
+  const corners = { [TALK_SHOW.corners[0].id]: { open: '내가 연다', say: ['하나', '둘'] } }
+  const talker = (id: string, shortName: string, tag: string): PerformerDef => ({
+    ...performer(id, shortName, tag),
+    lines: { ...FIXTURE_LINES, corners },
+  })
+  const says = (by: ScriptLine['by']): ScriptLine => ({ by, own: 'say' })
+  const openWith = (script: ScriptLine[], performers: PerformerDef[]) => {
+    const runner = new ScriptRunner({ show: showWith([script]), performers, seed: 1 })
+    const texts: (string | null)[] = []
+    const read = (overrides: Partial<StepReport> = {}) => {
+      runner.advance(report(overrides))
+      for (let i = 1; i < steps(5); i++) runner.advance(report(overrides))
+      texts.push(runner.caption()?.text ?? null)
+    }
+    return { runner, read, texts }
+  }
+
+  it('칸마다 아직 안 한 자기 말을 하고, 다 하면 칸을 건너뛴다', () => {
+    const script: ScriptLine[] = [says('host'), says('host'), says('host'), { by: 'guest', text: '끝' }]
+    const { read, texts } = openWith(script, [talker('rex', '렉스', 'host'), PERFORMERS[1]])
+    for (let i = 0; i < 3; i++) read()
+    expect(texts.slice(0, 2).sort()).toEqual(['둘', '하나'])
+    expect(texts[2]).toBe('끝')
+  })
+
+  it('MC는 자기 말로 코너를 열고, 이 코너의 대사가 없는 사람의 칸은 건너뛴다', () => {
+    const script: ScriptLine[] = [{ by: 'host', own: 'open' }, says('guest'), { by: 'host', text: '다음' }]
+    const { read, texts } = openWith(script, [talker('rex', '렉스', 'host'), PERFORMERS[1]])
+    read()
+    read()
+    expect(texts).toEqual(['내가 연다', '다음'])
+  })
+
+  it('자리를 물려받은 사람이 그때부터 그 자리의 말을 한다', () => {
+    const script: ScriptLine[] = [{ by: 'host', text: '저는 {host}' }, { by: 'host', text: '이제 {host}' }]
+    const { runner, read, texts } = openWith(script, [...PERFORMERS, talker('june', '준', 'none')])
+    read()
+    read({ seatIds: { ...ALL, host: 'june' } })
+    expect(texts).toEqual(['저는 렉스', '이제 준'])
+    expect(runner.caption()?.speakerId).toBe('june')
   })
 })

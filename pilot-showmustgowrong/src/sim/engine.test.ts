@@ -15,7 +15,6 @@ import {
   STEP_SECONDS,
   WALKOUT_SECONDS,
 } from '@/content/balance'
-import { FIXTURE_HOST_LINES } from '@/test-support/fixtureHostLines'
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import type {
@@ -83,7 +82,7 @@ const SHOW: ShowDef = {
   showMinutes: 30,
   startTime: { hour: 21, minute: 0 },
   traits: [],
-  hostLines: FIXTURE_HOST_LINES,
+  hostGone: '(진행자 없음)',
   corners: [
     quietCorner('first', 'host'),
     quietCorner('second', 'guest'),
@@ -1851,10 +1850,10 @@ describe('stepReport(대본 진행기가 읽는 보고)', () => {
   it('코너 시작 행동이 낸 사건을 알린다', async () => {
     const broadcast = await Broadcast.create(reportSetup)
     broadcast.step()
-    const { events, cornerEventIds, activeIds, cornerIndex } = broadcast.stepReport()
+    const { events, cornerEventIds, seatIds, cornerIndex } = broadcast.stepReport()
     expect(cornerEventIds).toEqual(events.filter(({ sourceId, kind }) => sourceId === 'rex' && kind === 'noise').map(({ id }) => id))
     expect(cornerEventIds).toHaveLength(1)
-    expect(activeIds).toEqual(LINEUP.performers.map(({ id }) => id))
+    expect(seatIds).toEqual({ host: 'rex', panel: 'priya', guest: 'okafor', challenger: 'mo' })
     expect(cornerIndex).toBe(0)
     broadcast.dispose()
   })

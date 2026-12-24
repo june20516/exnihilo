@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref
 import { INTERVENTION_SPEED, STEP_SECONDS, TREND_WINDOW_BODY_SECONDS } from '@/content/balance'
 import type { PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastInput, BroadcastSetup, BroadcastView } from '@/sim/engine'
+import { withTakenSeats } from '@/sim/takenSeats'
 import { ActorCardLayer, type ActorCardAnchor } from './ActorCardLayer'
 import { AdPanel } from './AdPanel'
 import { ChainBanner, FlyingTotal } from './ChainBanner'
@@ -100,7 +101,7 @@ export function BroadcastStage({
   const chainShow = adBreak ? null : controls.chainShow
   const viewersRef = useRef<HTMLElement>(null)
   const mainAreaRef = useRef<HTMLDivElement>(null)
-  const performers = useMemo(
+  const cast = useMemo(
     () =>
       new Map<string, PerformerDef>(
         [...setup.performers, ...setup.bench].map((performer) => [performer.id, performer]),
@@ -111,14 +112,16 @@ export function BroadcastStage({
   const logPeople = useMemo<LogPerson[]>(
     () =>
       sortPeopleLongestFirst(
-        [...performers.values()].flatMap((performer) => [
+        [...cast.values()].flatMap((performer) => [
           { name: performer.name, color: performer.color },
           { name: performer.shortName, color: performer.color },
         ]),
       ),
-    [performers],
+    [cast],
   )
-  const palette = useMemo(() => performerPalette(performers.values()), [performers])
+  const palette = useMemo(() => performerPalette(cast.values()), [cast])
+  /** 방송 중에 물려받은 자리(역할과 지시)를 반영한 출연자 */
+  const performers = view === null ? cast : withTakenSeats(cast, view.actors)
   const [layoutStore] = useState(layoutStorage)
   const [layout, setLayout] = useState<LayoutMode>(() => loadLayout(layoutStore))
   /** 사용자가 배치를 바꿀 때만 저장한다(열 때는 저장소를 건드리지 않는다) */

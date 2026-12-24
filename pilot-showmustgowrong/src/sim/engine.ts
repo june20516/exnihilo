@@ -49,7 +49,10 @@ import type {
   ReactionDef,
   StaffDef,
   StaffDirectiveDef,
+  Seat,
 } from '@/content/types'
+import { ownOpener } from '@/content/cornerSummary'
+import { seatOf, takeSeat } from '@/content/seats'
 import { tuned } from '@/content/tuning'
 import { validateShow, validateStandingOrder } from '@/content/validate'
 import { createRng, nextFloat, type RngState } from '@/kit/rng'
@@ -463,7 +466,7 @@ export class Broadcast {
       events: events.map((event) => ({ ...event })),
       cornerEventIds: [...this.cornerEventIds],
       silenceLevel: this.silenceLevel(),
-      activeIds: this.cast.active().map((member) => member.def.id),
+      seatIds: this.seatIds(),
     }
   }
 
@@ -835,7 +838,33 @@ export class Broadcast {
     const spot = this.setup.show.homeSpots.find(
       (candidate) => !taken.some((home) => home.x === candidate.x && home.z === candidate.z),
     )
-    this.addToStage(performer, spot ?? this.setup.show.benchSpot)
+    if (spot === undefined) {
+      this.addToStage(performer, this.setup.show.benchSpot)
+      return
+    }
+    const seated = this.inheritSeat(performer, spot)
+    this.director.updatePerformer(seated)
+    this.addToStage(seated, spot)
+  }
+
+  /** 그 자리에 섰던 사람이 이탈했으면 자리(역할과 지시)까지 물려받는다. */
+  private inheritSeat(performer: PerformerDef, spot: FloorPoint): PerformerDef {
+    const predecessor = this.cast
+      .all()
+      .findLast(({ walkedOut, home }) => walkedOut && home.x === spot.x && home.z === spot.z)
+    const seat = predecessor === undefined ? null : seatOf(predecessor.def)
+    if (seat === null || seatOf(performer) !== null || seat in this.seatIds()) return performer
+    return takeSeat(performer, seat)
+  }
+
+  /** 자리마다 지금 활동 중인 출연자. 비어 있는 자리는 없다. */
+  private seatIds(): Partial<Record<Seat, string>> {
+    const seatIds: Partial<Record<Seat, string>> = {}
+    for (const { def } of this.cast.active()) {
+      const seat = seatOf(def)
+      if (seat !== null) seatIds[seat] ??= def.id
+    }
+    return seatIds
   }
 
   private addToStage(performer: PerformerDef, home: FloorPoint): void {
@@ -963,7 +992,7 @@ export class Broadcast {
     }
     for (const member of this.cast.active()) {
       if (!member.def.tags.includes(start.tag)) continue
-      const { events } = this.executeAction(member, start.action, null)
+      const { events } = this.executeAction(member, ownOpener(member.def, start.tag)?.action ?? start.action, null)
       this.cornerEventIds.push(...events.map(({ id }) => id))
     }
   }
@@ -1701,6 +1730,7 @@ export class Broadcast {
     return {
       id: member.def.id,
       name: member.def.name,
+      seat: seatOf(member.def),
       x: position.x,
       y: position.y,
       z: position.z,

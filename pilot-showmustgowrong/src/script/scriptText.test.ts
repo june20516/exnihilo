@@ -12,7 +12,7 @@ describe('fillScriptText', () => {
   })
 
   it('이름을 채울 출연자가 없으면 null이다', () => {
-    expect(fillScriptText('{athlete} 선수!', nameOf)).toBeNull()
+    expect(fillScriptText('{nobody} 선수!', nameOf)).toBeNull()
   })
 
   it('토큰이 없으면 그대로다', () => {

@@ -147,6 +147,12 @@ export class Director {
     for (const member of staff) this.staff.set(member.id, member)
   }
 
+  /** 대기석에서 나오며 자리를 물려받은 출연자의 지시를 바꾼다. */
+  updatePerformer(performer: PerformerDef): void {
+    this.requirePerformer(performer.id)
+    this.performers.set(performer.id, performer)
+  }
+
   get fatigue(): number {
     return this.currentFatigue
   }

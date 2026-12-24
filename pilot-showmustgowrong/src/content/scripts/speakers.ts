@@ -1,11 +1,18 @@
-import type { ScriptLine, ScriptTag } from '../types'
+import type { OwnLine, Seat, SharedLine } from '../types'
 
-/** 대본에서 말하는 사람. 이름이 아니라 태그로 적어 다른 출연자가 그 자리를 맡아도 쓸 수 있다 */
-const speaker =
-  (by: ScriptTag) =>
-  (text: string): ScriptLine => ({ by, text })
+/**
+ * 대본에서 말하는 자리. 이름이 아니라 자리로 적어 누가 앉아도 쓸 수 있다.
+ * - guest('…'): 누가 앉든 같은 줄. 특정인에게만 맞는 말("박사님", "선수")은 쓰지 않는다
+ * - guest.says: 앉은 사람이 자기 대사로 채우는 칸
+ */
+function speaker(by: Seat): ((text: string) => SharedLine) & { says: OwnLine } {
+  return Object.assign((text: string): SharedLine => ({ by, text }), { says: { by, own: 'say' } satisfies OwnLine })
+}
 
 export const host = speaker('host')
 export const panel = speaker('panel')
 export const guest = speaker('guest')
-export const athlete = speaker('athlete')
+export const challenger = speaker('challenger')
+
+/** MC가 자기 말투로 코너를 연다. 모든 대본의 첫 줄이다 */
+export const hostOpens: OwnLine = { by: 'host', own: 'open' }

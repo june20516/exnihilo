@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { openerOf, startSummaryOf } from '@/content/cornerSummary'
 import type { CueSheet } from '@/content/cueSheet'
 import type { CornerDef, PerformerDef, ShowTemplate, StandingOrderDef } from '@/content/types'
 import { performerArtUrl } from '@/render/performerArt'
@@ -15,12 +16,6 @@ interface CueSheetScreenProps {
 
 /** 오프닝이 방송의 첫 코너라, 고르는 칸의 순서 번호는 2부터다 */
 const FIRST_SLOT_ORDER = 2
-
-/** 코너를 여는 출연자. 관객이 열거나 그 태그의 출연자가 무대에 없으면 undefined */
-function openerOf(corner: CornerDef, performers: readonly PerformerDef[]): PerformerDef | undefined {
-  const { start } = corner
-  return start.by === 'performer' ? performers.find(({ tags }) => tags.includes(start.tag)) : undefined
-}
 
 /** 방송 전에 코너 두 개와 조건부 지시 한 장을 고르는 화면(큐시트 spec 5.1) */
 export function CueSheetScreen({ template, orders, performers, initial, notice, onStart }: CueSheetScreenProps) {
@@ -55,7 +50,7 @@ export function CueSheetScreen({ template, orders, performers, initial, notice, 
             <OrderBadge order={1} />
             <span>
               <span className="block text-lg font-black text-slate-300">{template.opening.label}</span>
-              <span className="block text-xs text-slate-500">고정 · {template.opening.startSummary}</span>
+              <span className="block text-xs text-slate-500">고정 · {startSummaryOf(template.opening, performers)}</span>
             </span>
           </li>
           {draft.corners.map((cornerId, index) => (
@@ -63,6 +58,7 @@ export function CueSheetScreen({ template, orders, performers, initial, notice, 
               <CueSlot
                 index={index}
                 corner={template.cornerPool.find(({ id }) => id === cornerId)}
+                performers={performers}
                 onRemove={toggle}
               />
             </li>
@@ -76,7 +72,7 @@ export function CueSheetScreen({ template, orders, performers, initial, notice, 
               <CornerCard
                 key={corner.id}
                 corner={corner}
-                opener={openerOf(corner, performers)}
+                performers={performers}
                 order={slot < 0 ? null : slot + FIRST_SLOT_ORDER}
                 blocked={slot < 0 && slotsFull}
                 onToggle={() => toggle(corner.id)}
@@ -126,10 +122,11 @@ function OrderBadge({ order }: { order: number }) {
 interface CueSlotProps {
   index: number
   corner: CornerDef | undefined
+  performers: readonly PerformerDef[]
   onRemove(cornerId: string): void
 }
 
-function CueSlot({ index, corner, onRemove }: CueSlotProps) {
+function CueSlot({ index, corner, performers, onRemove }: CueSlotProps) {
   const frame = 'flex h-[76px] w-full items-center gap-3 rounded-xl border-2 px-4 text-left'
   const testId = `cue-slot-${index + 1}`
   if (corner === undefined) {
@@ -149,7 +146,7 @@ function CueSlot({ index, corner, onRemove }: CueSlotProps) {
       <OrderBadge order={index + FIRST_SLOT_ORDER} />
       <span className="min-w-0 flex-1">
         <span className="block text-lg font-black">{corner.label}</span>
-        <span className="block truncate text-xs text-slate-400">{corner.startSummary}</span>
+        <span className="block truncate text-xs text-slate-400">{startSummaryOf(corner, performers)}</span>
       </span>
       <span className="text-xs text-slate-500">누르면 뺌</span>
     </button>
@@ -158,7 +155,7 @@ function CueSlot({ index, corner, onRemove }: CueSlotProps) {
 
 interface CornerCardProps {
   corner: CornerDef
-  opener: PerformerDef | undefined
+  performers: readonly PerformerDef[]
   /** 고른 카드면 방송에서의 순서, 아니면 null */
   order: number | null
   /** 빈칸이 없어 고를 수 없는가 */
@@ -166,7 +163,8 @@ interface CornerCardProps {
   onToggle(): void
 }
 
-function CornerCard({ corner, opener, order, blocked, onToggle }: CornerCardProps) {
+function CornerCard({ corner, performers, order, blocked, onToggle }: CornerCardProps) {
+  const opener = openerOf(corner, performers)
   return (
     <button
       type="button"
@@ -197,7 +195,7 @@ function CornerCard({ corner, opener, order, blocked, onToggle }: CornerCardProp
       <CardFact label="여는 사람" color={opener?.color}>
         {opener?.shortName ?? '관객'}
       </CardFact>
-      <CardFact label="시작할 때">{corner.startSummary}</CardFact>
+      <CardFact label="시작할 때">{startSummaryOf(corner, performers)}</CardFact>
       <CardFact label="코너 내내">{corner.effectSummary ?? '특별한 효과 없음'}</CardFact>
     </button>
   )

@@ -1,257 +1,6 @@
-import { JUNE_MIND } from './minds/june'
-import { MO_MIND } from './minds/mo'
-import { OKAFOR_MIND } from './minds/okafor'
-import { PRIYA_MIND } from './minds/priya'
-import { REX_MIND } from './minds/rex'
-import type { ActionDef, EquipmentDef, PerformerDef, StaffDef } from './types'
-
-/**
- * Plan 1 고정 라인업(spec 7.1~7.3). 출연자 성격은 반응과 지시 데이터로만 표현한다.
- * 무대 출연자 순서가 home spot 순서다(x 4, 6.5, 9.5, 12).
- */
-
-const BODY_SLAM: ActionDef = {
-  pose: 'angry',
-  move: { type: 'leap', toward: 'cause', speed: 8 },
-  emits: [],
-}
-
-/** 프라임타임 앵커였다가 생방송 욕설로 강등된 MC. 점화 */
-const REX: PerformerDef = {
-  id: 'rex',
-  name: '렉스 캘러웨이',
-  shortName: '렉스',
-  color: '#EF4444',
-  role: 'MC',
-  tendency:
-    '화면 밖에 오래 있으면 주목 욕구가 쌓여 카메라로 돌진. 비웃음엔 짜증',
-  presence: 3,
-  tolerance: 'high',
-  weight: 'normal',
-  tags: ['host'],
-  misfire: 'overdo',
-  mind: REX_MIND,
-  reactions: [],
-  directives: [
-    {
-      id: 'stepUp',
-      label: '카메라 앞으로 나오세요',
-      expect: '송출 화면 안으로 걸어 들어가 소음 1',
-      effect: {
-        kind: 'soothe',
-        emotion: 'attention',
-        action: {
-          pose: 'idle',
-          move: { type: 'walk', toward: 'onAirFrame', speed: 4 },
-          emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
-        },
-      },
-    },
-    {
-      id: 'pressGuest',
-      label: '게스트를 몰아붙이세요',
-      expect: '게스트에게 쏘아붙여 짜증을 돋운다',
-      effect: {
-        kind: 'goad',
-        target: { tag: 'guest' },
-        emotion: 'irritation',
-        action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'guest' } }] },
-      },
-    },
-  ],
-}
-
-/** 웃음을 못 참아 TV에서 잘린 스탠드업 코미디언 패널. 증폭 */
-const PRIYA: PerformerDef = {
-  id: 'priya',
-  name: '프리야 네어',
-  shortName: '프리야',
-  color: '#A855F7',
-  role: '패널',
-  tendency: '웃음 1↑ 인지하면 웃음 +1로 키움. 소음 3이면 웃음 2',
-  presence: 2,
-  tolerance: 'normal',
-  weight: 'light',
-  tags: ['panel'],
-  misfire: 'overdo',
-  mind: PRIYA_MIND,
-  reactions: [
-    {
-      trigger: { kind: 'laughter', min: 1, scope: 'perceived' },
-      action: {
-        pose: 'laugh',
-        emits: [{ kind: 'laughter', intensity: 'causePlusOne', target: 'cause' }],
-      },
-    },
-    {
-      trigger: { kind: 'noise', min: 3, scope: 'perceived' },
-      action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 2, target: 'cause' }] },
-    },
-  ],
-  directives: [
-    {
-      id: 'laughBig',
-      label: '크게 웃어 주세요',
-      expect: '참던 웃음을 흥분만큼 터뜨린다',
-      effect: { kind: 'release', emotion: 'excitement' },
-    },
-    {
-      id: 'cutHost',
-      label: 'MC 한 번 끊어 주세요',
-      expect: 'MC의 말을 웃음으로 끊어 짜증을 돋운다',
-      effect: {
-        kind: 'goad',
-        target: { tag: 'host' },
-        emotion: 'irritation',
-        action: {
-          pose: 'laugh',
-          emits: [{ kind: 'laughter', intensity: 1, target: { tag: 'host' } }],
-        },
-      },
-    },
-  ],
-}
-
-/** 온라인에서 박사 학위를 산 자칭 전문가 게스트. 변환 */
-const OKAFOR: PerformerDef = {
-  id: 'okafor',
-  name: '제럴드 오카포 박사',
-  shortName: '오카포',
-  color: '#14B8A6',
-  role: '게스트',
-  tendency: '자기를 향한 웃음·분노에 짜증이 쌓여 기여가 큰 사람에게 버럭',
-  presence: 1,
-  tolerance: 'low',
-  weight: 'normal',
-  tags: ['guest'],
-  misfire: 'awkward',
-  mind: OKAFOR_MIND,
-  reactions: [],
-  directives: [
-    {
-      id: 'rebut',
-      label: '반박하세요',
-      expect: '참던 짜증을 쌓인 만큼 터뜨린다',
-      effect: { kind: 'release', emotion: 'irritation' },
-    },
-    {
-      id: 'approachHost',
-      label: 'MC한테 가 보세요',
-      expect: 'MC에게 바짝 다가가 짜증을 돋운다',
-      effect: {
-        kind: 'goad',
-        target: { tag: 'host' },
-        emotion: 'irritation',
-        action: {
-          pose: 'idle',
-          move: { type: 'dash', toward: { tag: 'host' }, speed: 4 },
-          emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
-        },
-      },
-    },
-    {
-      id: 'calmDown',
-      label: '진정하세요',
-      expect: '자리에서 숨을 고른다',
-      effect: {
-        kind: 'soothe',
-        emotion: 'irritation',
-        action: { pose: 'idle', emits: [] },
-      },
-    },
-  ],
-}
-
-/** 링 습관이 남은 사모아계 전직 레슬러. 폭탄 */
-const MO: PerformerDef = {
-  id: 'mo',
-  name: '"마운틴" 모 타비타',
-  shortName: '모',
-  color: '#F97316',
-  role: '레슬러',
-  tendency: '분노·소음·충돌에 흥분이 쌓여 바디슬램. 충돌을 받으면 바로 바디슬램',
-  presence: 2,
-  tolerance: 'normal',
-  weight: 'heavy',
-  tags: ['athlete'],
-  misfire: 'overdo',
-  mind: MO_MIND,
-  reactions: [
-    {
-      trigger: { kind: 'impact', min: 1, scope: 'targetsSelf' },
-      action: BODY_SLAM,
-    },
-  ],
-  directives: [
-    {
-      id: 'flex',
-      label: '힘 자랑 해 주세요',
-      expect: '끓어오른 흥분을 쌓인 만큼 터뜨린다',
-      effect: { kind: 'release', emotion: 'excitement' },
-    },
-    {
-      id: 'approachHost',
-      label: 'MC한테 가 보세요',
-      expect: 'MC에게 돌진해 겁을 준다(충돌 위험)',
-      effect: {
-        kind: 'goad',
-        target: { tag: 'host' },
-        emotion: 'anxiety',
-        action: {
-          pose: 'idle',
-          move: { type: 'dash', toward: { tag: 'host' }, speed: 6 },
-          emits: [],
-        },
-      },
-    },
-  ],
-}
-
-/** 추첨으로 출연권을 얻은 40년 애청자. 안정. 다치면 폭력성 2배 */
-const JUNE: PerformerDef = {
-  id: 'june',
-  name: '준 휘태커 할머니',
-  shortName: '준',
-  color: '#22C55E',
-  role: '시청자',
-  tendency: '정적이면 수다 욕구가 쌓여 옛날이야기. 소음 3이면 놀라 넘어짐',
-  presence: 3,
-  tolerance: 'max',
-  weight: 'light',
-  tags: ['viewer'],
-  misfire: 'awkward',
-  hitViolenceMultiplier: 2,
-  mind: JUNE_MIND,
-  reactions: [
-    {
-      trigger: { kind: 'noise', min: 3, scope: 'perceived' },
-      action: { pose: 'fallen', move: { type: 'leap', toward: 'none', speed: 2 }, emits: [] },
-    },
-  ],
-  directives: [
-    {
-      id: 'story',
-      label: '옛날이야기 해 주세요',
-      expect: '참던 수다를 쌓인 만큼 풀어놓는다',
-      effect: { kind: 'release', emotion: 'chatter' },
-    },
-    {
-      id: 'stepUp',
-      label: '카메라 앞으로 나오세요',
-      expect: '송출 화면 안으로 천천히 걸어 들어가 패널을 들뜨게 한다',
-      effect: {
-        kind: 'goad',
-        target: { tag: 'panel' },
-        emotion: 'excitement',
-        action: {
-          pose: 'idle',
-          move: { type: 'walk', toward: 'onAirFrame', speed: 2 },
-          emits: [],
-        },
-      },
-    },
-  ],
-}
+import { JUNE, MO, OKAFOR, PRIYA, REX } from './people'
+import { castLineup } from './seats'
+import type { EquipmentDef, PerformerDef, StaffDef } from './types'
 
 /** 근처 소음 2 이상이면 담당 카메라를 휘두른다(엔진이 카메라 각도를 무작위로 바꾼다). */
 const COWARD_CAMERA_OPERATOR: StaffDef = {
@@ -314,6 +63,9 @@ const COLLAPSING_SET_WALL: EquipmentDef = {
   ],
 }
 
+export const STAFF: StaffDef[] = [COWARD_CAMERA_OPERATOR]
+export const EQUIPMENT: EquipmentDef[] = [OVERHEATED_LIGHT, COLLAPSING_SET_WALL]
+
 export interface Lineup {
   performers: PerformerDef[]
   bench: PerformerDef[]
@@ -321,16 +73,15 @@ export interface Lineup {
   equipment: EquipmentDef[]
 }
 
+/** 테스트와 sim의 기준 출연진 */
 export const LINEUP: Lineup = {
-  performers: [REX, PRIYA, OKAFOR, MO],
-  bench: [JUNE],
-  staff: [COWARD_CAMERA_OPERATOR],
-  equipment: [OVERHEATED_LIGHT, COLLAPSING_SET_WALL],
+  ...castLineup({ host: REX, panel: PRIYA, guest: OKAFOR, challenger: MO }, [JUNE]),
+  staff: STAFF,
+  equipment: EQUIPMENT,
 }
 
-/** 준을 무대에 올린 라인업(L7): 모 자리에 준이 서고 모는 대기석에 있다. 무입력 검증(living spec 7.1)용 */
+/** 준을 무대에 올린 라인업(L7): 도전자 자리에 준이 앉고 모는 대기석에 있다. 무입력 검증(living spec 7.1)용 */
 export const JUNE_LINEUP: Lineup = {
   ...LINEUP,
-  performers: [REX, PRIYA, OKAFOR, JUNE],
-  bench: [MO],
+  ...castLineup({ host: REX, panel: PRIYA, guest: OKAFOR, challenger: JUNE }, [MO]),
 }

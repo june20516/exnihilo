@@ -7,6 +7,7 @@ import type { Lineup } from '@/content/lineup'
 import type { DirectiveDef, EmotionId } from '@/content/types'
 import { createRng, nextInt } from '@/kit/rng'
 import type { ActorView, BroadcastInput, BroadcastView } from './engineTypes'
+import { withTakenSeats } from './takenSeats'
 
 const DIRECT_INTERVAL_STEPS = Math.round(8 / STEP_SECONDS)
 const CLOSE_UP = 'close'
@@ -37,7 +38,8 @@ function safeChoices(view: BroadcastView, lineup: Lineup): Choice[] {
 }
 
 function allChoices(view: BroadcastView, lineup: Lineup): Choice[] {
-  const defs = new Map([...lineup.performers, ...lineup.bench].map((performer) => [performer.id, performer]))
+  const cast = new Map([...lineup.performers, ...lineup.bench].map((performer) => [performer.id, performer]))
+  const defs = withTakenSeats(cast, view.actors)
   return view.actors
     .filter((actor) => !actor.walkedOut && !actor.departed)
     .flatMap((actor) => (defs.get(actor.id)?.directives ?? []).map((directive) => ({ actor, directive })))

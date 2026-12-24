@@ -7,6 +7,7 @@ import type {
   PerformerDef,
   PhenomenonKind,
   Pose,
+  Seat,
   ShowDef,
   StaffDef,
 } from '@/content/types'
@@ -50,6 +51,8 @@ export interface TakeoverView {
 export interface ActorView {
   id: string
   name: string
+  /** 지금 맡은 자리. 대기석에서 나와 빈 자리를 물려받으면 생긴다. 없으면 null */
+  seat: Seat | null
   x: number
   y: number
   z: number
@@ -234,8 +237,8 @@ export interface StepReport {
   /** 코너 시작 행동이 직접 낸 사건 id */
   cornerEventIds: number[]
   silenceLevel: 0 | Intensity
-  /** 무대에서 활동 중인 출연자 id(이탈자 제외) */
-  activeIds: string[]
+  /** 자리마다 활동 중인 출연자 id. 이탈해 빈 자리는 없다 */
+  seatIds: Partial<Record<Seat, string>>
 }
 
 export interface ChainLine {

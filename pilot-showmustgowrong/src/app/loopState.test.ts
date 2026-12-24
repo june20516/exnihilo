@@ -32,6 +32,7 @@ function actor(id: string, overrides: Partial<ActorView> = {}): ActorView {
     up: { x: 0, y: 1, z: 0 },
     pose: 'idle',
     onAir: false,
+    seat: null,
     walkedOut: false,
     departed: false,
     directivesLeft: 3,

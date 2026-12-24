@@ -12,7 +12,7 @@ import {
   SCRIPT_STALL_SECONDS,
   STEP_SECONDS,
 } from '@/content/balance'
-import type { HostLines, PerformerDef, ScriptLine, ShowDef } from '@/content/types'
+import type { PerformerDef, PersonLines, ScriptLine, Seat, ShowDef } from '@/content/types'
 import { createRng, forkSeed, nextInt, type RngState } from '@/kit/rng'
 import type { StepReport } from '@/sim/engineTypes'
 import type { PhenomenonEvent } from '@/sim/phenomena'
@@ -29,10 +29,10 @@ export interface Caption {
 /** 진행 상태. done은 대본이 끝나 자막이 없는 상태다 */
 type Mode = 'script' | 'cut' | 'recover' | 'resume' | 'stall' | 'done'
 
-type IncidentKind = keyof HostLines['recover']
+type IncidentKind = keyof PersonLines['recover']
 type Incident = PhenomenonEvent & { kind: IncidentKind }
 
-const HOST_TAG = 'host'
+const HOST: Seat = 'host'
 /** 이 강도부터 수습 뒤에 복귀 줄을 붙인다 */
 const RESUME_MIN_INTENSITY = 2
 /** 재끊김 금지 중에도 대본을 끊는 강도 */
@@ -75,7 +75,9 @@ export class ScriptRunner {
   private lastEventId = -1
   /** 지금 수습하는 사고 */
   private incident: Incident | null = null
-  private activeIds: readonly string[] = []
+  private seatIds: StepReport['seatIds'] = {}
+  /** 사람마다 이번 방송에서 이미 한 자기 대사 */
+  private readonly saidLines = new Set<string>()
   /** 진행자가 버벅일 만큼 정적이 이어지는 중인가 */
   private quiet = false
 
@@ -93,7 +95,7 @@ export class ScriptRunner {
   /** 방송이 한 스텝 돌 때마다 부른다. 광고 중이거나 끝난 방송의 보고는 무시한다. */
   advance(report: StepReport): void {
     if (report.phase !== 'live') return
-    this.activeIds = report.activeIds
+    this.seatIds = report.seatIds
     this.clock += 1
     this.elapsedSteps += 1
     this.quiet = report.silenceLevel >= STALL_SILENCE_LEVEL
@@ -141,7 +143,7 @@ export class ScriptRunner {
         return
       case 'recover':
         if (this.incident !== null && this.incident.intensity >= RESUME_MIN_INTENSITY) {
-          this.enter('resume', this.hostSays('resume', this.show.hostLines.resume))
+          this.enter('resume', this.hostSays('resume', ({ resume }) => resume))
           return
         }
         this.continueScript()
@@ -162,13 +164,13 @@ export class ScriptRunner {
 
   private recover(): void {
     if (this.incident === null) throw new Error('수습할 사고가 없습니다.')
-    const { recover, recoverSelf } = this.show.hostLines
-    const isOwnFault = this.incident.sourceId === this.speakerOf(HOST_TAG)?.id
-    this.enter('recover', this.hostSays('recover', isOwnFault ? recoverSelf : recover[this.incident.kind]))
+    const { kind, sourceId } = this.incident
+    const isOwnFault = sourceId === this.speakerOf(HOST)?.id
+    this.enter('recover', this.hostSays('recover', ({ recover, recoverSelf }) => (isOwnFault ? recoverSelf : recover[kind])))
   }
 
   private stall(): void {
-    this.enter('stall', this.hostSays('stall', this.show.hostLines.stall))
+    this.enter('stall', this.hostSays('stall', ({ stall }) => stall))
   }
 
   /** 말할 수 있는 다음 줄을 보인다. 남은 줄이 없으면 자막을 비운다. */
@@ -196,25 +198,44 @@ export class ScriptRunner {
   /** 말할 사람이나 문장 속 인물이 없으면 null. 진행자의 줄은 자리를 비웠다는 안내로 바뀐다. */
   private captionOf(line: ScriptLine): Caption | null {
     const speaker = this.speakerOf(line.by)
-    if (speaker === null) return line.by === HOST_TAG ? this.hostGone() : null
-    const text = fillScriptText(line.text, (tag) => this.speakerOf(tag)?.shortName ?? null)
+    if (speaker === null) return line.by === HOST ? this.hostGone() : null
+    const text =
+      'own' in line
+        ? this.ownLine(speaker, line.own)
+        : fillScriptText(line.text, (seat) => this.speakerOf(seat)?.shortName ?? null)
     return text === null ? null : { kind: 'script', speakerId: speaker.id, text }
   }
 
-  private hostSays(kind: CaptionKind, lines: readonly string[]): Caption {
-    const host = this.speakerOf(HOST_TAG)
+  /** 그 사람이 이 코너에서 할 자기 말. 다 했으면 null */
+  private ownLine({ id, lines }: PerformerDef, own: 'open' | 'say'): string | null {
+    const corner = lines?.corners[this.show.corners[this.cornerIndex].id]
+    if (corner === undefined) return null
+    if (own === 'open') return corner.open
+    const fresh = corner.say.filter((text) => !this.saidLines.has(`${id}:${text}`))
+    if (fresh.length === 0) return null
+    const text = this.pick(fresh)
+    this.saidLines.add(`${id}:${text}`)
+    return text
+  }
+
+  /** 진행자가 자기 멘트 중 하나를 한다. 말이 없는 진행자면 자막도 없다. */
+  private hostSays(kind: CaptionKind, choose: (lines: PersonLines) => readonly string[]): Caption | null {
+    const host = this.speakerOf(HOST)
     if (host === null) return this.hostGone()
+    if (host.lines === undefined) return null
+    const lines = choose(host.lines)
     // 바로 앞과 같은 멘트는 되도록 피한다
     const fresh = lines.filter((line) => line !== this.current?.text)
     return { kind, speakerId: host.id, text: this.pick(fresh.length > 0 ? fresh : lines) }
   }
 
   private hostGone(): Caption {
-    return { kind: 'system', speakerId: null, text: this.show.hostLines.hostGone }
+    return { kind: 'system', speakerId: null, text: this.show.hostGone }
   }
 
-  private speakerOf(tag: string): PerformerDef | null {
-    return this.performers.find(({ id, tags }) => tags.includes(tag) && this.activeIds.includes(id)) ?? null
+  private speakerOf(seat: Seat): PerformerDef | null {
+    const id = this.seatIds[seat]
+    return this.performers.find((performer) => performer.id === id) ?? null
   }
 
   private pick<Item>(items: readonly Item[]): Item {

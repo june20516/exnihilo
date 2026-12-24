@@ -1,6 +1,6 @@
 import { COMMON_HABITS, COMMON_SENSITIVITIES, SILENCE_BOREDOM_LABEL, withBurstTexts, withSensitivities } from '../commonMind'
 import { COMMON_EMOTION_DEFS } from '../emotions'
-import type { MindDef } from '../types'
+import { ATHLETE_TAG, type MindDef } from '../types'
 import { tuned } from '../tuning'
 
 /** 준: 정적이면 수다 욕구가 쌓여 옛날이야기를 늘어놓는다. 소음엔 쉽게 놀란다 */
@@ -28,7 +28,7 @@ export const JUNE_MIND: MindDef = {
     {
       emotion: 'anxiety',
       on: 'situation',
-      situation: { kind: 'nearTag', tag: 'athlete', present: true },
+      situation: { kind: 'nearTag', tag: ATHLETE_TAG, present: true },
       perShowMinute: tuned('mind.june.anxiety.nearTag.perShowMinute'),
       label: { noun: '덩치 큰 옆자리', clause: '덩치 큰 옆자리에 앉은' },
     },
