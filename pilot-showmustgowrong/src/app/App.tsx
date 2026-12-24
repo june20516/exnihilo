@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
-import { LINEUP } from '@/content/lineup'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { EQUIPMENT, STAFF } from '@/content/lineup'
+import { PEOPLE } from '@/content/people'
+import { castLineup } from '@/content/seats'
 import { stageShow, type CueSheet } from '@/content/cueSheet'
 import { STANDING_ORDERS } from '@/content/standingOrders'
 import { TALK_SHOW_TEMPLATE } from '@/content/talkShow'
@@ -12,27 +14,45 @@ import {
   useTuningHotkey,
   type TuningStorage,
 } from '@/kit/tuning'
+import type { PersonDef } from '@/content/types'
 import type { BroadcastSetup } from '@/sim/engine'
 import { BroadcastScreen } from './BroadcastScreen'
+import { benchOf, drawCasting, seatedAll, type Casting } from './casting'
+import { CastingScreen } from './CastingScreen'
+import { loadCasting, saveCasting } from './castingStorage'
+import type { CueSheetDraft } from './cueSheetDraft'
 import { CueSheetScreen } from './CueSheetScreen'
 import {
-  cueSheetStorage,
   loadCueSheet,
   markTuningReloaded,
   saveCueSheet,
   takeTuningReloaded,
 } from './cueSheetStorage'
+import { tabStorage } from './tabStorage'
 
 const RELOADED_NOTICE = '바뀐 조정값을 불러왔습니다'
 
-/** 짜 둔 큐시트로 방송할 준비를 한다. 고른 id는 준비 화면과 저장소가 이미 확인했다 */
-function broadcastSetup(sheet: CueSheet): BroadcastSetup {
-  return {
-    show: stageShow(TALK_SHOW_TEMPLATE, sheet.corners),
-    ...LINEUP,
-    seed: nextSeed(),
-    standingOrder: STANDING_ORDERS.find(({ id }) => id === sheet.standingOrderId),
-  }
+const PERSON_IDS = PEOPLE.map(({ id }) => id)
+
+function personOf(id: string): PersonDef {
+  const person = PEOPLE.find((candidate) => candidate.id === id)
+  if (person === undefined) throw new Error(`섭외할 수 없는 사람입니다: ${id}`)
+  return person
+}
+
+/** 앉힌 사람들로 만든 출연진. 네 자리가 차지 않았으면 null */
+function castFrom(casting: Casting): Pick<BroadcastSetup, 'performers' | 'bench'> | null {
+  const seats = seatedAll(casting)
+  if (seats === null) return null
+  return castLineup(
+    {
+      host: personOf(seats.host),
+      panel: personOf(seats.panel),
+      guest: personOf(seats.guest),
+      challenger: personOf(seats.challenger),
+    },
+    benchOf(casting).map(personOf),
+  )
 }
 
 /** URL의 ?seed=정수로 시드를 고정한다(테스트와 재현용). 없으면 null. */
@@ -60,47 +80,89 @@ function tuningNeedsReload(storage: TuningStorage | null): boolean {
 }
 
 /** 방송 시작에서 조정값 때문에 다시 불러온 페이지인가. 표시를 지우므로 모듈을 불러올 때 한 번만 읽는다 */
-const TUNING_WAS_RELOADED = takeTuningReloaded(cueSheetStorage())
+const TUNING_WAS_RELOADED = takeTuningReloaded(tabStorage())
 
 export default function App() {
-  const sheetStorage = useMemo(() => cueSheetStorage(), [])
-  const [sheet, setSheet] = useState(() => loadCueSheet(sheetStorage, TALK_SHOW_TEMPLATE, STANDING_ORDERS))
+  const storage = useMemo(() => tabStorage(), [])
+  const [casting, setCasting] = useState(() => loadCasting(storage, PERSON_IDS) ?? drawCasting(PERSON_IDS, nextSeed()))
+  const cast = useMemo(() => castFrom(casting), [casting])
+  const [sheet, setSheet] = useState<CueSheetDraft>(() => loadCueSheet(storage, TALK_SHOW_TEMPLATE, STANDING_ORDERS))
   const [notice, setNotice] = useState<string | null>(TUNING_WAS_RELOADED ? RELOADED_NOTICE : null)
-  /** 방송 중이면 그 방송의 준비물, 큐시트를 짜는 중이면 null */
+  /** 섭외를 마치고 큐시트를 짜는 중인가. 방송 시작에서 다시 불러온 페이지는 큐시트부터 잇는다 */
+  const [castingDone, setCastingDone] = useState(TUNING_WAS_RELOADED)
+  /** 방송 중이면 그 방송의 준비물, 준비 중이면 null */
   const [setup, setSetup] = useState<BroadcastSetup | null>(null)
   const [tuningOpen, setTuningOpen] = useTuningHotkey(TUNING_HAS_PROBLEM)
   const tuningStorage = useMemo(() => browserStorage(), [])
   const closeTuning = useCallback(() => setTuningOpen(false), [setTuningOpen])
+
+  const changeCasting = (next: Casting): void => {
+    saveCasting(storage, next)
+    setCasting(next)
+  }
+  const backToCasting = (draft: CueSheetDraft): void => {
+    setSheet(draft)
+    setNotice(null)
+    setCastingDone(false)
+  }
   const start = (next: CueSheet): void => {
-    saveCueSheet(sheetStorage, next)
+    if (cast === null) return
+    saveCueSheet(storage, next)
     setSheet(next)
     setNotice(null)
     if (tuningNeedsReload(tuningStorage)) {
-      markTuningReloaded(sheetStorage)
+      markTuningReloaded(storage)
       window.location.reload()
       return
     }
-    setSetup(broadcastSetup(next))
+    setSetup({
+      show: stageShow(TALK_SHOW_TEMPLATE, next.corners),
+      ...cast,
+      staff: STAFF,
+      equipment: EQUIPMENT,
+      seed: nextSeed(),
+      standingOrder: STANDING_ORDERS.find(({ id }) => id === next.standingOrderId),
+    })
   }
   const restart = (): void => {
-    // 다시 불러와도 큐시트는 탭 저장소에 있고 주소(?seed= 등)도 그대로다
-    if (tuningNeedsReload(tuningStorage)) window.location.reload()
-    else setSetup(null)
+    // 다시 불러와도 섭외와 큐시트는 탭 저장소에 있고 주소(?seed= 등)도 그대로다
+    if (tuningNeedsReload(tuningStorage)) {
+      window.location.reload()
+      return
+    }
+    setSetup(null)
+    setCastingDone(false)
   }
-  return (
-    <>
-      {setup === null ? (
+
+  const screen = (): ReactNode => {
+    if (setup !== null) return <BroadcastScreen setup={setup} onRestart={restart} />
+    if (cast !== null && castingDone) {
+      return (
         <CueSheetScreen
           template={TALK_SHOW_TEMPLATE}
           orders={STANDING_ORDERS}
-          performers={LINEUP.performers}
+          performers={cast.performers}
           initial={sheet}
           notice={notice}
           onStart={start}
+          onBack={backToCasting}
         />
-      ) : (
-        <BroadcastScreen setup={setup} onRestart={restart} />
-      )}
+      )
+    }
+    return (
+      <CastingScreen
+        people={PEOPLE}
+        casting={casting}
+        onChange={changeCasting}
+        onRedraw={() => changeCasting(drawCasting(PERSON_IDS, Date.now()))}
+        onDone={() => setCastingDone(true)}
+      />
+    )
+  }
+
+  return (
+    <>
+      {screen()}
       {tuningOpen && (
         <TuningPanel
           defs={TUNABLES}

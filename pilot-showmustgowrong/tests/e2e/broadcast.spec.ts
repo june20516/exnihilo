@@ -9,7 +9,7 @@ import {
   markPage,
   openBroadcast,
   pageWasKept,
-  startBroadcast,
+  startFromCasting,
   storeTuning,
 } from './support'
 
@@ -75,7 +75,7 @@ test('L로 세 배치를 돌아도 위 띠는 한 줄로 넘치지 않고 주요
     if (layout !== 'onair') await page.keyboard.press('l')
   }
   await page.reload()
-  await startBroadcast(page)
+  await startFromCasting(page)
   await expect(main).toHaveAttribute('data-layout', 'onair')
 })
 
@@ -309,7 +309,7 @@ test('출연자에 마우스를 올리면 정보 카드가 보이고, 클릭하�
   const host = page.getByTestId('studio-host')
   const card = page.getByTestId('actor-card')
   await host.hover({ position: await actorAnchor(page, 'mo') })
-  await expect(card).toContainText('레슬러')
+  await expect(card).toContainText('도전자')
   await expect(card).toContainText('왜 저러나')
   await expect(page.getByTestId('card-dim')).toBeAttached()
 
@@ -538,7 +538,7 @@ test('패널에서 바꾼 값은 다음 방송부터 표시되고 새로고침 �
   await expect(page.getByTestId('switcher-slot-wide')).toHaveAttribute('data-on-air', 'true')
 
   await page.reload()
-  await startBroadcast(page)
+  await startFromCasting(page)
   await page.keyboard.press('`')
   await expect(dialog.getByLabel(MTB_INPUT)).toHaveValue('120')
   await expect(dialog.getByText('바뀜')).toHaveCount(1)
@@ -548,7 +548,7 @@ test('패널에서 바꾼 값은 다음 방송부터 표시되고 새로고침 �
 async function restartFromResult(page: Page): Promise<void> {
   // 방송 길이 실제 10초라 결과 화면은 실제 약 10초 뒤에 뜬다
   await page.getByTestId('restart-button').click({ timeout: 20_000 })
-  await startBroadcast(page)
+  await startFromCasting(page)
 }
 
 test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨으면 다시 불러와 바뀐 값으로 시작한다', async ({ page }) => {
@@ -560,7 +560,7 @@ test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨�
     [TUNING_STORAGE_KEY] as const,
   )
   await page.reload()
-  await startBroadcast(page)
+  await startFromCasting(page)
 
   // 바꾼 값이 없으면 같은 페이지에서 새 방송을 시작한다
   await markPage(page)

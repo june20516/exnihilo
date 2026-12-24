@@ -5,6 +5,7 @@ import {
   expectInViewport,
   markPage,
   openBroadcast,
+  openCueSheet,
   pageWasKept,
   startBroadcast,
   storeTuning,
@@ -16,7 +17,7 @@ const RELOADED_NOTICE = '바뀐 조정값을 불러왔습니다'
 
 /** 준비 화면을 열고 즉석 개그 → 폭로 토크, "누가 크게 화내면" 카드로 바꾼다 */
 async function openCustomCueSheet(page: Page): Promise<void> {
-  await page.goto('/?seed=1')
+  await openCueSheet(page)
   for (const id of ['cue-slot-1', 'cue-slot-2', 'corner-card-improv', 'corner-card-expose', 'order-card-angerWide']) {
     await page.getByTestId(id).click()
   }
@@ -42,7 +43,7 @@ test('고른 코너가 방송의 코너 순서로 나온다', async ({ page }) =
 })
 
 test('준비 화면이 1280×720에서 스크롤 없이 모두 보인다', async ({ page }) => {
-  await page.goto('/?seed=1')
+  await openCueSheet(page)
   await expect(page.getByTestId('cue-sheet')).toBeVisible()
   const corners = ['guestTalk', 'armWrestling', 'expose', 'improv', 'audienceStory']
   const orders = await page.getByTestId(/^order-card-/).evaluateAll((cards) =>
@@ -50,7 +51,7 @@ test('준비 화면이 1280×720에서 스크롤 없이 모두 보인다', async
   )
   expect(orders).toHaveLength(5)
   const ids = ['cue-slot-opening', 'cue-slot-1', 'cue-slot-2', ...corners.map((id) => `corner-card-${id}`)]
-  for (const id of [...ids, ...orders, 'start-broadcast']) {
+  for (const id of [...ids, ...orders, 'back-to-casting', 'start-broadcast']) {
     await expectInViewport(page, id)
     const overflows = await page
       .getByTestId(id)
@@ -116,11 +117,12 @@ test('개입 중에도 자막이 있고 클로즈업 끌기가 된다', async ({
   await expect(page.getByTestId('on-air-label')).toContainText('대상 오카포')
 })
 
-test('다시 하기를 누르면 고른 큐시트가 남은 준비 화면이다', async ({ page }) => {
+test('다시 하기를 누르면 섭외 화면으로 가고 고른 큐시트가 남아 있다', async ({ page }) => {
   await storeTuning(page, SHORT_BROADCAST)
   await openCustomCueSheet(page)
   await startBroadcast(page)
   await page.getByTestId('restart-button').click({ timeout: 20_000 })
+  await page.getByTestId('plan-cue-sheet').click()
   await expect(page.getByTestId('cue-sheet')).toBeVisible()
   await expectCustomCueSheet(page)
 })

@@ -144,6 +144,8 @@ export interface PersonDef {
   shortName: string
   /** 화면에서 이 출연자를 가리키는 색(#RRGGBB). 출연자끼리 겹치지 않는다 */
   color: string
+  /** 어떤 사람인지 한 줄(섭외 카드). 섭외할 수 있는 사람은 모두 갖는다 */
+  bio?: string
   /** 무엇을 받으면 무엇을 일으키는지 한 줄 */
   tendency: string
   presence: 1 | 2 | 3

@@ -1,5 +1,7 @@
 /** e2e 테스트가 함께 쓰는 화면 조작 */
 import { expect, type Page } from '@playwright/test'
+import type { Casting } from '../../src/app/casting'
+import { CASTING_STORAGE_KEY } from '../../src/app/castingStorage'
 import { TUNING_STORAGE_KEY } from '../../src/content/tuning'
 
 /** 큐시트 준비 화면에서 방송을 시작하고 첫 화면(시청자 수)이 뜰 때까지 기다린다. */
@@ -8,9 +10,34 @@ export async function startBroadcast(page: Page): Promise<void> {
   await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
 }
 
-/** 시드를 고정해 기본 큐시트로 방송을 열고 첫 화면(시청자 수)이 뜰 때까지 기다린다. */
-export async function openBroadcast(page: Page): Promise<void> {
+/** 남아 있는 섭외로 큐시트를 거쳐 방송을 시작한다(다시 불러오거나 다시 하기 뒤). */
+export async function startFromCasting(page: Page): Promise<void> {
+  await page.getByTestId('plan-cue-sheet').click({ timeout: 15_000 })
+  await startBroadcast(page)
+}
+
+/** 렉스 MC, 프리야 패널, 오카포 게스트, 모 도전자, 준 대기 */
+const BASIC_CASTING: Casting = {
+  candidates: ['rex', 'priya', 'okafor', 'mo', 'june'],
+  seats: { host: 'rex', panel: 'priya', guest: 'okafor', challenger: 'mo' },
+}
+
+/** 기본 출연진으로 섭외를 마치고 큐시트 화면을 연다. 시드는 고정이다. */
+export async function openCueSheet(page: Page): Promise<void> {
+  // 이 탭에서 이미 섭외했으면 덮어쓰지 않는다(다시 불러오는 테스트)
+  await page.addInitScript(
+    ([key, value]) => {
+      if (window.sessionStorage.getItem(key) === null) window.sessionStorage.setItem(key, value)
+    },
+    [CASTING_STORAGE_KEY, JSON.stringify(BASIC_CASTING)] as const,
+  )
   await page.goto('/?seed=1')
+  await page.getByTestId('plan-cue-sheet').click({ timeout: 15_000 })
+}
+
+/** 시드를 고정해 기본 출연진과 큐시트로 방송을 열고 첫 화면(시청자 수)이 뜰 때까지 기다린다. */
+export async function openBroadcast(page: Page): Promise<void> {
+  await openCueSheet(page)
   await startBroadcast(page)
 }
 

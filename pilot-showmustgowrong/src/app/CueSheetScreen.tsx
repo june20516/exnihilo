@@ -9,17 +9,19 @@ interface CueSheetScreenProps {
   template: ShowTemplate
   orders: readonly StandingOrderDef[]
   performers: readonly PerformerDef[]
-  initial: CueSheet
+  initial: CueSheetDraft
   notice: string | null
   onStart(sheet: CueSheet): void
+  /** 섭외 화면으로 돌아간다. 고르던 큐시트를 함께 넘긴다 */
+  onBack(draft: CueSheetDraft): void
 }
 
 /** 오프닝이 방송의 첫 코너라, 고르는 칸의 순서 번호는 2부터다 */
 const FIRST_SLOT_ORDER = 2
 
 /** 방송 전에 코너 두 개와 조건부 지시 한 장을 고르는 화면(큐시트 spec 5.1) */
-export function CueSheetScreen({ template, orders, performers, initial, notice, onStart }: CueSheetScreenProps) {
-  const [draft, setDraft] = useState<CueSheetDraft>(initial)
+export function CueSheetScreen({ template, orders, performers, initial, notice, onStart, onBack }: CueSheetScreenProps) {
+  const [draft, setDraft] = useState(initial)
   const sheet = completeCueSheet(draft)
   const slotsFull = draft.corners.every((id) => id !== null)
   const toggle = (cornerId: string) => setDraft((current) => toggleCorner(current, cornerId))
@@ -97,15 +99,25 @@ export function CueSheetScreen({ template, orders, performers, initial, notice, 
           </div>
         </section>
 
-        <button
-          type="button"
-          data-testid="start-broadcast"
-          disabled={sheet === null}
-          onClick={() => sheet !== null && onStart(sheet)}
-          className="h-14 rounded-xl border-2 border-red-400 bg-red-600 text-xl font-black text-white hover:bg-red-500 active:translate-y-px disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500"
-        >
-          {sheet === null ? '코너 두 개를 채우세요' : '방송 시작'}
-        </button>
+        <div className="grid grid-cols-[260px_1fr] gap-3">
+          <button
+            type="button"
+            data-testid="back-to-casting"
+            onClick={() => onBack(draft)}
+            className="h-14 rounded-xl border-2 border-slate-600 bg-slate-900 text-lg font-bold text-slate-200 hover:border-sky-400 active:translate-y-px"
+          >
+            섭외로 돌아가기
+          </button>
+          <button
+            type="button"
+            data-testid="start-broadcast"
+            disabled={sheet === null}
+            onClick={() => sheet !== null && onStart(sheet)}
+            className="h-14 rounded-xl border-2 border-red-400 bg-red-600 text-xl font-black text-white hover:bg-red-500 active:translate-y-px disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500"
+          >
+            {sheet === null ? '코너 두 개를 채우세요' : '방송 시작'}
+          </button>
+        </div>
       </div>
     </main>
   )

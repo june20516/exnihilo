@@ -11,6 +11,7 @@ afterEach(cleanup)
 
 function show(notice: string | null = null) {
   const onStart = vi.fn()
+  const onBack = vi.fn()
   render(
     <CueSheetScreen
       template={TALK_SHOW_TEMPLATE}
@@ -19,6 +20,7 @@ function show(notice: string | null = null) {
       initial={DEFAULT_CUE_SHEET}
       notice={notice}
       onStart={onStart}
+      onBack={onBack}
     />,
   )
   return onStart
