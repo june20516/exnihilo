@@ -1,6 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import { INTERVENTION_REAL_SECONDS } from '../../src/content/balance'
 import { TUNING_STORAGE_KEY } from '../../src/content/tuning'
+import {
+  actorAnchor,
+  dragCloseupTo,
+  dragTo,
+  expectInViewport,
+  markPage,
+  openBroadcast,
+  pageWasKept,
+  startBroadcast,
+  storeTuning,
+} from './support'
 
 const SCREENSHOT_PATH = 'tests/screens/broadcast-1280x720.png'
 const INTERVENTION_SCREENSHOT_PATH = 'tests/screens/broadcast-intervention-1280x720.png'
@@ -12,23 +23,6 @@ async function saveScreenshot(page: Page, path: string): Promise<void> {
 }
 const GAUGES = ['sexual', 'violence', 'drugs', 'language'] as const
 const SWITCHERS = ['wide', 'close', 'audienceCam'] as const
-
-/** 시드를 고정해 방송을 열고 첫 화면(시청자 수)이 뜰 때까지 기다린다. */
-async function openBroadcast(page: Page): Promise<void> {
-  await page.goto('/?seed=1')
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
-}
-
-/** 요소가 1280×720 뷰포트 안에 완전히 들어와 있는가. body가 overflow hidden이라 scrollHeight만으로는 잘림을 못 잡는다. */
-async function expectInViewport(page: Page, testId: string): Promise<void> {
-  const box = await page.getByTestId(testId).boundingBox()
-  expect(box, `${testId}가 보이지 않습니다`).not.toBeNull()
-  if (box === null) return
-  expect(box.x, `${testId} 왼쪽이 화면 밖`).toBeGreaterThanOrEqual(0)
-  expect(box.y, `${testId} 위쪽이 화면 밖`).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width, `${testId} 오른쪽이 화면 밖`).toBeLessThanOrEqual(1280)
-  expect(box.y + box.height, `${testId} 아래쪽이 화면 밖`).toBeLessThanOrEqual(720)
-}
 
 test('1280×720 한 화면에 시청자 수, 게이지 4개, 스위처 3개가 보인다', async ({ page }) => {
   await openBroadcast(page)
@@ -81,7 +75,7 @@ test('L로 세 배치를 돌아도 위 띠는 한 줄로 넘치지 않고 주요
     if (layout !== 'onair') await page.keyboard.press('l')
   }
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startBroadcast(page)
   await expect(main).toHaveAttribute('data-layout', 'onair')
 })
 
@@ -133,48 +127,6 @@ test('미리보기를 누르면 그 카메라가 송출되고 ON AIR 이름표�
   await page.getByTestId('switcher-slot-audienceCam').click()
   await expect(label).toContainText('카메라 3 관객석')
 })
-
-/**
- * 출연자 몸 중심의 화면 좌표(스튜디오 host 기준 CSS px). 앱이 매 프레임 host의
- * data-actor-anchors에 싣는 값을 읽는다(투영 좌표를 하드코딩하지 않는다).
- */
-async function actorAnchor(page: Page, actorId: string): Promise<{ x: number; y: number }> {
-  const host = page.getByTestId('studio-host')
-  await expect(host).toHaveAttribute('data-actor-anchors', new RegExp(`"${actorId}"`))
-  const raw = await host.getAttribute('data-actor-anchors')
-  const anchors: Record<string, [number, number]> = JSON.parse(raw ?? '{}')
-  const [x, y] = anchors[actorId]
-  return { x, y }
-}
-
-/** 스튜디오에 그린 카메라 표시의 자리(스튜디오 영역 CSS 좌표) */
-async function cameraAnchor(page: Page, cameraId: string): Promise<{ x: number; y: number }> {
-  const host = page.getByTestId('studio-host')
-  await expect(host).toHaveAttribute('data-camera-anchors', new RegExp(`"${cameraId}"`))
-  const raw = await host.getAttribute('data-camera-anchors')
-  const anchors: Record<string, [number, number]> = JSON.parse(raw ?? '{}')
-  const [x, y] = anchors[cameraId]
-  return { x, y }
-}
-
-/** 페이지 좌표의 from에서 스튜디오의 출연자 actorId까지 마우스로 끌어 놓는다. */
-async function dragTo(page: Page, from: { x: number; y: number }, actorId: string): Promise<void> {
-  const box = await page.getByTestId('studio-host').boundingBox()
-  if (box === null) throw new Error('스튜디오가 보이지 않습니다')
-  const to = await actorAnchor(page, actorId)
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 8 })
-  await page.mouse.up()
-}
-
-/** 스튜디오의 클로즈업 카메라 표시에서 출연자까지 끈다. */
-async function dragCloseupTo(page: Page, actorId: string): Promise<void> {
-  const box = await page.getByTestId('studio-host').boundingBox()
-  if (box === null) throw new Error('스튜디오가 보이지 않습니다')
-  const camera = await cameraAnchor(page, 'close')
-  await dragTo(page, { x: box.x + camera.x, y: box.y + camera.y }, actorId)
-}
 
 /** 사고 로그에 보이는 가장 최근 줄 번호. 줄이 없으면 -1 */
 async function newestLogIndex(page: Page): Promise<number> {
@@ -528,14 +480,6 @@ test("'관객석 비춰 주세요' 뒤 이름표가 지시 고정을 알리고 �
   await expect(label).not.toContainText('지시로 고정')
 })
 
-/** 페이지 스크립트보다 먼저 localStorage에 조정값을 둔다. 새로고침 때마다 다시 쓰므로 새로고침 테스트에는 쓰지 않는다. */
-async function storeTuning(page: Page, json: string): Promise<void> {
-  await page.addInitScript(
-    ([key, value]) => window.localStorage.setItem(key, value),
-    [TUNING_STORAGE_KEY, json] as const,
-  )
-}
-
 const MTB_INPUT = '작은 터짐 평균 대기 숫자'
 
 test('저장된 조정값이 있으면 백틱으로 연 수치 조정에 그 값과 바뀜이 보인다', async ({ page }) => {
@@ -589,26 +533,17 @@ test('패널에서 바꾼 값은 다음 방송부터 표시되고 새로고침 �
   await expect(page.getByTestId('switcher-slot-wide')).toHaveAttribute('data-on-air', 'true')
 
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startBroadcast(page)
   await page.keyboard.press('`')
   await expect(dialog.getByLabel(MTB_INPUT)).toHaveValue('120')
   await expect(dialog.getByText('바뀜')).toHaveCount(1)
   await expect(dialog.getByText('다음 방송부터')).toHaveCount(0)
 })
 
-/** 페이지에 표식을 둔다. 다시 불러오면 사라지므로 다시 하기가 페이지를 다시 불러왔는지 가린다 */
-async function markPage(page: Page): Promise<void> {
-  await page.evaluate(() => Reflect.set(window, '__beforeRestart', true))
-}
-
-async function pageWasKept(page: Page): Promise<boolean> {
-  return page.evaluate(() => Reflect.get(window, '__beforeRestart') === true)
-}
-
 async function restartFromResult(page: Page): Promise<void> {
   // 방송 길이 실제 10초라 결과 화면은 실제 약 10초 뒤에 뜬다
   await page.getByTestId('restart-button').click({ timeout: 20_000 })
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startBroadcast(page)
 }
 
 test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨으면 다시 불러와 바뀐 값으로 시작한다', async ({ page }) => {
@@ -620,7 +555,7 @@ test('조정값이 같으면 다시 하기가 페이지를 유지하고, 바꿨�
     [TUNING_STORAGE_KEY] as const,
   )
   await page.reload()
-  await expect(page.getByTestId('viewers')).toBeVisible({ timeout: 15_000 })
+  await startBroadcast(page)
 
   // 바꾼 값이 없으면 같은 페이지에서 새 방송을 시작한다
   await markPage(page)

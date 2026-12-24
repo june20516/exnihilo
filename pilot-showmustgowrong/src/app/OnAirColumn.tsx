@@ -56,7 +56,7 @@ function StandingOrderLine({ order }: { order: NonNullable<BroadcastView['standi
     <span
       data-testid="standing-order"
       data-fired={order.fired}
-      className={`block truncate font-bold ${order.fired ? 'text-slate-500' : 'text-amber-300'}`}
+      className={`block font-bold break-keep ${order.fired ? 'text-slate-500' : 'text-amber-300'}`}
     >
       조건부 지시 · {order.fired ? '발동함' : '대기 중'} · {order.label}
     </span>
