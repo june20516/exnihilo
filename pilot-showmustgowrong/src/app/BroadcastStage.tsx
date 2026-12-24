@@ -1,9 +1,11 @@
-import { useMemo, useState, type MouseEvent, type PointerEvent, type Ref } from 'react'
+import { useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import { INTERVENTION_SPEED, STEP_SECONDS, TREND_WINDOW_BODY_SECONDS } from '@/content/balance'
 import type { PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastInput, BroadcastSetup, BroadcastView } from '@/sim/engine'
 import { ActorCardLayer, type ActorCardAnchor } from './ActorCardLayer'
 import { AdPanel } from './AdPanel'
+import { ChainBanner, FlyingTotal } from './ChainBanner'
+import { shakeStyle } from './chainText'
 import { HoverTip } from './HoverTip'
 import { sourceName, type HoverTipState } from './hoverTipContent'
 import { EventLog, TOP_BAND_HEIGHT, TopBand } from './Hud'
@@ -94,6 +96,9 @@ export function BroadcastStage({
 }: BroadcastStageProps) {
   const { show } = setup
   const { slowmo, interventionOpen, adPanelOpen, adBreak } = controls
+  const chainShow = adBreak ? null : controls.chainShow
+  const viewersRef = useRef<HTMLElement>(null)
+  const mainAreaRef = useRef<HTMLDivElement>(null)
   const performers = useMemo(
     () =>
       new Map<string, PerformerDef>(
@@ -142,6 +147,8 @@ export function BroadcastStage({
             alertGauge={alertGauge}
             layout={layout}
             onLayoutChange={changeLayout}
+            viewersRef={viewersRef}
+            chainLanded={chainShow?.phase === 'landed'}
           />
         </div>
       ) : (
@@ -197,8 +204,8 @@ export function BroadcastStage({
         {/* 송출 화면 크게에서는 오른쪽 위 작은 칸(16:9)이 된다. 호버 설명이 칸 밖으로 나갈 수 있게 자르기는 host가 한다 */}
         <div
           data-testid="studio"
-          style={{ gridArea: 'studio' }}
-          className={`relative min-h-0 min-w-0 rounded-xl border-2 border-slate-800 bg-[#14141c] ${
+          style={{ gridArea: 'studio', ...shakeStyle(chainShow) }}
+          className={`chain-shake relative min-h-0 min-w-0 rounded-xl border-2 border-slate-800 bg-[#14141c] ${
             grid.mainArea === 'studio' ? '' : 'aspect-video'
           } ${cardShown ? 'z-[13]' : ''}`}
         >
@@ -248,6 +255,7 @@ export function BroadcastStage({
         )}
         {/* 슬로모션 배지와 광고 화면은 배치와 상관없이 크게 보이는 칸(송출 화면 크게에서는 송출 모니터) 위에 띄운다(Ruling 10) */}
         <div
+          ref={mainAreaRef}
           style={{ gridArea: grid.mainArea }}
           className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl"
         >
@@ -263,6 +271,7 @@ export function BroadcastStage({
               }
             />
           )}
+          {chainShow !== null && <ChainBanner show={chainShow} />}
           {adBreak && <CommercialBreak secondsLeft={controls.adBreakSecondsLeft} />}
         </div>
         {/* 광고 패널은 오른쪽 열의 개입·광고 버튼 위 칸 안에만 놓이고, 넘치면 그 안에서 스크롤한다 */}
@@ -287,6 +296,9 @@ export function BroadcastStage({
           </g>
         </svg>
       </div>
+      {chainShow?.phase === 'flying' && (
+        <FlyingTotal show={chainShow} fromRef={mainAreaRef} toRef={viewersRef} />
+      )}
     </main>
   )
 }

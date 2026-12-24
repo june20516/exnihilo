@@ -269,3 +269,12 @@ export const INTENSE_EMIT_INTENSITY: Intensity = 3
 
 /** 터짐 추세 그래프가 한 화면에 보여 주는 길이(몸 초). 기록은 방송 전체가 남는다 */
 export const TREND_WINDOW_BODY_SECONDS = tuned('TREND_WINDOW_BODY_SECONDS')
+
+/** 내가 일으킨 연쇄의 끝과 화면 효과(my-chain spec 4절) */
+export const CHAIN_SETTLE_BODY_SECONDS = tuned('CHAIN_SETTLE_BODY_SECONDS')
+export const CHAIN_HOP_REAL_SECONDS = tuned('CHAIN_HOP_REAL_SECONDS')
+export const CHAIN_RESULT_REAL_SECONDS = tuned('CHAIN_RESULT_REAL_SECONDS')
+export const CHAIN_FLIGHT_REAL_SECONDS = tuned('CHAIN_FLIGHT_REAL_SECONDS')
+export const CHAIN_TEXT_PX = tuned('CHAIN_TEXT_PX')
+export const CHAIN_GROWTH_PER_HOP = tuned('CHAIN_GROWTH_PER_HOP')
+export const CHAIN_SHAKE_PX = tuned('CHAIN_SHAKE_PX')

@@ -1,7 +1,7 @@
 import { AUTO_SLOWMO_GAUGE_RATIO } from '@/content/balance'
 import { GAUGE_KINDS, type GaugeKind, type ShowDef } from '@/content/types'
 import type { BroadcastView, LogLine } from '@/sim/engine'
-import { memo, useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useRef, type Ref } from 'react'
 import { emotionStyle } from '@/render/emotionBadge'
 import { containsEvent, logIndent, logTextClass, logTier } from './logFormat'
 import { logSegments, type LogPerson } from './logSegments'
@@ -30,13 +30,25 @@ interface TopBandProps {
   alertGauge: GaugeKind | null
   layout: LayoutMode
   onLayoutChange(mode: LayoutMode): void
+  /** 내 연쇄의 합계가 날아와 꽂히는 칸 */
+  viewersRef?: Ref<HTMLElement>
+  /** 합계가 방금 꽂혔는가. 시청자 수가 금색으로 튀어 오른다 */
+  chainLanded?: boolean
 }
 
 /**
  * 위 띠(spec 2절, 세 배치 공통): 수위 게이지 4개 | 시청자 수·추세 | 극 중 시각 | 코너 | 배치 버튼.
  * 모든 글이 한 줄이다(whitespace-nowrap).
  */
-export function TopBand({ view, show, alertGauge, layout, onLayoutChange }: TopBandProps) {
+export function TopBand({
+  view,
+  show,
+  alertGauge,
+  layout,
+  onLayoutChange,
+  viewersRef,
+  chainLanded = false,
+}: TopBandProps) {
   const corner = show.corners[view.cornerIndex]
   const trend = TREND_MARKS[view.viewersTrend]
   return (
@@ -56,9 +68,14 @@ export function TopBand({ view, show, alertGauge, layout, onLayoutChange }: TopB
           />
         ))}
       </section>
-      <section className="ml-auto flex shrink-0 items-baseline gap-2 rounded-lg border-2 border-slate-700 bg-slate-900 px-3 py-1">
+      <section
+        ref={viewersRef}
+        className={`relative ml-auto flex shrink-0 items-baseline gap-2 rounded-lg border-2 px-3 py-1 ${
+          chainLanded ? 'chain-landed z-20 border-amber-300 bg-amber-900' : 'border-slate-700 bg-slate-900'
+        }`}
+      >
         <span className="text-[11px] text-slate-400">시청자</span>
-        <span data-testid="viewers" className="text-xl font-black tabular-nums text-slate-100">
+        <span data-testid="viewers" className={`text-xl font-black tabular-nums ${chainLanded ? 'text-amber-200' : 'text-slate-100'}`}>
           {formatViewers(view.viewers)}
         </span>
         <span data-testid="viewers-trend" className={`text-base font-bold ${trend.className}`}>
@@ -238,6 +255,7 @@ function sameRow(before: LogRowProps, after: LogRowProps): boolean {
     a.repeat === b.repeat &&
     a.leadIn === b.leadIn &&
     a.actorId === b.actorId &&
+    a.mine === b.mine &&
     before.highlighted === after.highlighted &&
     before.show === after.show &&
     before.people === after.people &&
@@ -255,9 +273,16 @@ const LogRow = memo(function LogRow({ line, show, people, actorColors, highlight
     <li
       data-log-index={line.index}
       data-log-tier={tier}
+      data-log-mine={line.mine}
       className={`flex shrink-0 rounded-sm border-l-[3px] pl-1 ${
-        highlighted ? 'bg-amber-500/30 text-amber-100' : tier === 3 ? 'bg-slate-800/60' : ''
-      }`}
+        highlighted
+          ? 'bg-amber-500/30 text-amber-100'
+          : line.mine
+            ? 'bg-amber-300/15'
+            : tier === 3
+              ? 'bg-slate-800/60'
+              : ''
+      } ${line.mine ? 'border-r-4 border-r-amber-300 pr-1' : ''}`}
       style={{ borderLeftColor: tier === 3 ? (heroColor ?? LOG_INCIDENT_BAND_FALLBACK) : 'transparent' }}
     >
       <span className="w-10 shrink-0 tabular-nums text-slate-500">

@@ -31,6 +31,8 @@ export interface CastMember {
   motionCauseStep: number
   /** 지금의 움직임이 감정 터짐에서 나왔는가. 터짐이 사건 없이 몸만 날려도 그 충돌을 터짐에 잇는다. */
   motionFromBurst: boolean
+  /** 지금의 움직임이 속한 내 연쇄. 지시가 사건 없이 몸만 움직여도 그 충돌을 연쇄에 잇는다. */
+  motionChainId: number | undefined
   /** 직전 스텝에 송출 화면 안에 있었는지 */
   wasOnAir: boolean
   /** 송출 화면 밖에 연속으로 있었던 스텝 수 */
@@ -69,6 +71,7 @@ export class Cast {
       motionCause: null,
       motionCauseStep: 0,
       motionFromBurst: false,
+      motionChainId: undefined,
       wasOnAir: false,
       absentSteps: 0,
       poseStep: 0,

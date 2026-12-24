@@ -79,6 +79,8 @@ export interface BurstOutput {
   intense: boolean
   cause: PhenomenonEvent | null
   top: Reason[]
+  /** 이 터짐이 속할 내 연쇄. 엔진이 정한다 */
+  chainId?: number
 }
 
 export type LifeOutput =

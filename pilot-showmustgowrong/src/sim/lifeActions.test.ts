@@ -42,6 +42,7 @@ function member(def: PerformerDef): CastMember {
     motionCause: null,
     motionCauseStep: 0,
     motionFromBurst: false,
+    motionChainId: undefined,
     wasOnAir: true,
     absentSteps: 0,
     poseStep: 0,
@@ -217,7 +218,7 @@ describe('지시로 터뜨리기', () => {
   it('싱겁게 끝나면 소음 1과 머뭇거리는 줄 하나를 남긴다', () => {
     const { log, lines, actions } = setup({ emitsAnger: true })
     const cause = anger(log)
-    actions.fizzle('mo', cause)
+    actions.fizzle('mo', { cause })
     const fizzled = log.since(0).at(-1)
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatchObject({

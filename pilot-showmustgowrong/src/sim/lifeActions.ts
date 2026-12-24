@@ -22,6 +22,8 @@ export interface LineInput {
   stage?: 1 | 2 | null
   /** 이어받은 사고 줄의 앞머리. text가 이것으로 시작한다. 기본 null */
   leadIn?: string | null
+  /** 사건 없는 줄이 속한 내 연쇄. 사건이 있으면 사건을 따른다 */
+  chainId?: number
   /** 줄의 주인공 출연자 id. 출연자가 아니면 null(LogLine.actorId) */
   actorId: string | null
 }
@@ -31,6 +33,8 @@ export interface ActionOptions {
   silent?: boolean
   /** 감정 터짐의 행동이면 true. 이 행동이 낸 사건과 충돌을 터짐의 것으로 표시한다 */
   fromBurst?: boolean
+  /** 이 행동이 속한 내 연쇄. 없으면 원인의 연쇄를 따른다 */
+  chainId?: number
   /** 주면 이 행동이 남기는 첫 사고 줄 앞에 붙인다 */
   linePrefix?: string
 }
@@ -66,6 +70,12 @@ export interface LifeActionDeps {
     cause: PhenomenonEvent | null,
     options: ActionOptions,
   ) => ActionResult
+}
+
+/** 지시로 한 행동의 원인과 그 지시가 속한 내 연쇄 */
+export interface DirectedOptions {
+  cause: PhenomenonEvent | null
+  chainId?: number
 }
 
 type HabitOutput = Extract<LifeOutput, { type: 'habit' }>
@@ -119,36 +129,42 @@ export class LifeActions {
   }
 
   /** 지시로 터뜨린다. 이어받을 사고가 있으면 그것이, 없으면 감정을 쌓은 사건이 원인이다. */
-  release(output: BurstOutput, options: { cause: PhenomenonEvent | null }): void {
+  release(output: BurstOutput, options: DirectedOptions): void {
     const member = this.deps.cast.get(output.actorId)
     if (member === undefined || member.walkedOut) return
     // "PD의 신호에 PD의 '…'에"처럼 겹치지 않게 지시 이유는 문장에서 뺀다.
     const top = output.top.filter(({ source }) => source.type !== 'directive')
-    this.performBurst(member, { ...output, top, cause: options.cause ?? output.cause }, SIGNAL_LEAD_IN)
+    this.performBurst(member, { ...output, top, cause: options.cause ?? output.cause, chainId: options.chainId }, SIGNAL_LEAD_IN)
   }
 
   /** 쌓인 감정이 없는 터뜨리기: 작은 소음을 내며 머뭇거린다. */
-  fizzle(actorId: string, cause: PhenomenonEvent | null): void {
+  fizzle(actorId: string, { cause, chainId }: DirectedOptions): void {
     const member = this.deps.cast.get(actorId)
     if (member === undefined || member.walkedOut) return
-    const [noise] = this.deps.executeAction(member, FIZZLE_ACTION, cause, { silent: true }).events
-    this.addHesitationLine(member, noise.depth, noise.id)
+    const [noise] = this.deps.executeAction(member, FIZZLE_ACTION, cause, { silent: true, chainId }).events
+    this.addHesitationLine(member, noise.depth, noise.id, chainId)
   }
 
   /** 아무것도 움직이지 못한 부추기기·달래기: 머뭇거리는 줄만 남긴다. */
-  hesitate(actorId: string, cause: PhenomenonEvent | null): void {
+  hesitate(actorId: string, { cause, chainId }: DirectedOptions): void {
     const member = this.deps.cast.get(actorId)
     if (member === undefined || member.walkedOut) return
-    this.addHesitationLine(member, this.deps.log.linkedCauseDepth(cause?.id ?? null) + 1, null)
+    this.addHesitationLine(member, this.deps.log.linkedCauseDepth(cause?.id ?? null) + 1, null, chainId)
   }
 
-  private addHesitationLine(member: CastMember, depth: number, eventId: number | null): void {
+  private addHesitationLine(
+    member: CastMember,
+    depth: number,
+    eventId: number | null,
+    chainId: number | undefined,
+  ): void {
     this.deps.addLine({
       text: `${SIGNAL_LEAD_IN}${fizzleLine(member.def.shortName)}`,
       leadIn: SIGNAL_LEAD_IN,
       kind: 'incident',
       depth,
       eventId,
+      chainId,
       actorId: member.def.id,
       position: this.deps.cast.position(member),
     })
@@ -202,6 +218,7 @@ export class LifeActions {
     const { events, moveTarget } = this.deps.executeAction(member, burst.action, cause, {
       silent: true,
       fromBurst: true,
+      chainId: output.chainId,
     })
     const [first] = events
     const targetName =
@@ -224,6 +241,7 @@ export class LifeActions {
       depth: first?.depth ?? causeDepth + 1,
       eventId: first?.id ?? null,
       lastEventId: events.at(-1)?.id ?? null,
+      chainId: output.chainId,
       actorId: member.def.id,
       position,
       emotion: emotion.id,

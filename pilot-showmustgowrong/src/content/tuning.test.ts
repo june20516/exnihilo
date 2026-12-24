@@ -60,6 +60,13 @@ const BALANCE_KEYS = [
   'SCRIPT_CUT_COOLDOWN_SECONDS',
   'AD_BREAK_REAL_SECONDS',
   'AD_VIEWER_LOSS',
+  'CHAIN_SETTLE_BODY_SECONDS',
+  'CHAIN_HOP_REAL_SECONDS',
+  'CHAIN_RESULT_REAL_SECONDS',
+  'CHAIN_FLIGHT_REAL_SECONDS',
+  'CHAIN_TEXT_PX',
+  'CHAIN_GROWTH_PER_HOP',
+  'CHAIN_SHAKE_PX',
 ] as const
 
 /** balance 상수가 아닌 키(감정 문턱, 묶음 값, 다음 task가 쓸 새 항목, 출연자 속도) */
@@ -100,6 +107,11 @@ const MIND_KEYS: [string, readonly SensitivityDef[], string, SituationKind, Rate
 
 /** 0이면 고장 나는 항목(tuning.ts 머리 주석의 규칙) */
 const POSITIVE_KEYS: readonly string[] = [
+  'CHAIN_SETTLE_BODY_SECONDS',
+  'CHAIN_HOP_REAL_SECONDS',
+  'CHAIN_RESULT_REAL_SECONDS',
+  'CHAIN_FLIGHT_REAL_SECONDS',
+  'CHAIN_TEXT_PX',
   'CORNER_GAIN_FAST',
   'CORNER_GAIN_SLOW',
   'SCRIPT_LINE_SECONDS',

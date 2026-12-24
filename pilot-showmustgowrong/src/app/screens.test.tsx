@@ -5,7 +5,8 @@ import { vi, type MockInstance } from 'vitest'
 import { AUTO_SLOWMO_GAUGE_RATIO } from '@/content/balance'
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
-import { Broadcast, type BroadcastSetup, type BroadcastView } from '@/sim/engine'
+import type { ChainShow } from '@/render/chainShow'
+import { Broadcast, type BroadcastSetup, type BroadcastView, type MyChainView } from '@/sim/engine'
 import { AdPanel } from './AdPanel'
 import { BroadcastStage, type BroadcastStageProps, type StageControls } from './BroadcastStage'
 import { ErrorScreen } from './ErrorScreen'
@@ -15,7 +16,7 @@ import { ResultScreen } from './ResultScreen'
 import type { BroadcastResult } from './useBroadcastLoop'
 
 const HALTED: BroadcastResult = {
-  summary: { peakViewers: 612.5, averageViewers: 540, eventCount: 30, maxChainDepth: 3, rootLine: null },
+  summary: { peakViewers: 612.5, averageViewers: 540, eventCount: 30, maxChainDepth: 3, rootLine: null, bestChain: null },
   longestChain: [
     { actorId: 'mo', step: 300, text: '모가 렉스에게 달려든다', depth: 1 },
     { actorId: 'rex', step: 302, text: '렉스가 넘어진다', depth: 2 },
@@ -81,6 +82,23 @@ describe('ResultScreen', () => {
       if (element === sentence) continue
       expect(textSizeRank(element), element.outerHTML.slice(0, 80)).toBeLessThan(rootRank)
     }
+  })
+
+  it('오늘 가장 컸던 내 연쇄의 경로, 번짐 수, 늘린 시청자를 보여 준다', () => {
+    const links = ['모', '오카포', '렉스'].map((name) => ({ sourceId: name, name, fromId: null, onAir: true }))
+    const bestChain: MyChainView = {
+      id: 1, cue: { count: 1, actorId: 'mo' }, state: 'scored', links, viewers: 32, shift: null,
+    }
+    mount(<ResultScreen {...NOOP_RESULT_PROPS} result={{ ...HALTED, summary: { ...HALTED.summary, bestChain } }} />)
+    const text = screen.getByTestId('result-best-chain').textContent
+    expect(text).toContain('모 → 오카포 → 렉스')
+    expect(text).toContain('3연쇄')
+    expect(text).toContain('+3.2만 명')
+  })
+
+  it('시청자를 늘린 내 연쇄가 없으면 없다고 알린다', () => {
+    mount(<ResultScreen {...NOOP_RESULT_PROPS} result={HALTED} />)
+    expect(screen.getByTestId('result-best-chain').textContent).toContain('없음')
   })
 
   it('뿌리가 없으면 카드 대신 "큰 사고 없이 끝났다"를 보여 주고, 연쇄 칸은 "연쇄 없음"이다', () => {
@@ -226,6 +244,7 @@ describe('BroadcastStage 생방송 화면', () => {
   })
 
   const CONTROLS: StageControls = {
+    chainShow: null,
     caption: null,
     slowmo: 'none',
     interventionOpen: false,
@@ -240,6 +259,30 @@ describe('BroadcastStage 생방송 화면', () => {
     cancelAd: noop,
     endAd: noop,
   }
+
+  const CHAIN_SHOW: ChainShow = {
+    chainId: 1,
+    phase: 'total',
+    phaseAge: 0,
+    cueActorId: 'mo',
+    cueAge: 1,
+    links: ['모', '렉스'].map((name) => ({ sourceId: name, name, fromId: null, onAir: true, age: 1 })),
+    viewers: 32,
+    shift: null,
+  }
+
+  it('내 연쇄의 글자를 보이고, 합계가 꽂히면 시청자 수를 튀긴다', () => {
+    const total = render({ controls: { ...CONTROLS, chainShow: CHAIN_SHOW } })
+    expect(total).toContain('data-testid="chain-banner"')
+    expect(total).not.toContain('chain-landed')
+    const landed = render({ controls: { ...CONTROLS, chainShow: { ...CHAIN_SHOW, phase: 'landed' } } })
+    expect(landed).toContain('chain-landed')
+  })
+
+  it('광고 중에는 내 연쇄의 글자를 가린다', () => {
+    const html = render({ controls: { ...CONTROLS, adBreak: true, chainShow: CHAIN_SHOW } })
+    expect(html).not.toContain('chain-banner')
+  })
 
   function render(overrides: Partial<BroadcastStageProps> = {}): string {
     return renderToStaticMarkup(

@@ -49,7 +49,7 @@ const LINK_CARD_OFFSET_Y = 24
  */
 export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const loop = useBroadcastLoop(setup)
-  const { view, slowmo, interventionOpen, adPanelOpen, adBreak, send } = loop
+  const { view, slowmo, interventionOpen, adPanelOpen, adBreak, chainShow, send } = loop
   const { openIntervention, closeIntervention, cancelAd } = loop
   // 렌더러 effect는 출연자 배열에만 기대고 setup 객체 전체에는 기대지 않는다. 배열은 라인업 상수를 그대로
   // 가리켜 방송 중에 바뀌지 않으므로 렌더러와 캔버스가 다시 만들어지지 않는다.
@@ -173,10 +173,11 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const linkedTarget = interventionOpen ? liveTarget : null
   useEffect(() => {
     if (view === null) return
+    rendererRef.current?.setChainShow(chainShow)
     rendererRef.current?.draw(view, STUDIO_MODES[slowmo])
     updateLink(linkedTarget)
     publishActorAnchors(view)
-  }, [view, slowmo, linkedTarget, updateLink, publishActorAnchors])
+  }, [view, slowmo, chainShow, linkedTarget, updateLink, publishActorAnchors])
 
   // 개입 중 고른 출연자만 스튜디오에서 밝게 남긴다
   useStudioFocus(rendererRef, focusedActorId(interventionOpen, liveTarget))

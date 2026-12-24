@@ -28,6 +28,7 @@ function line(step: number, kind: LogKind = 'habit', repeat = 1): LogLine {
     eventId: null,
     lastEventId: null,
     leadIn: null,
+    mine: false,
     actorId: null,
     x: 0,
     y: 0,
@@ -46,7 +47,7 @@ function burst(
 }
 
 function summary(maxChainDepth: number): BroadcastSummary {
-  return { peakViewers: 0, averageViewers: 0, eventCount: 0, maxChainDepth, rootLine: null }
+  return { peakViewers: 0, averageViewers: 0, eventCount: 0, maxChainDepth, rootLine: null, bestChain: null }
 }
 
 function stage(step: number, actorId: string, emotion: StageRecord['emotion'], to: 1 | 2): StageRecord {

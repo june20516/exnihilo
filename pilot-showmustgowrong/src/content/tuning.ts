@@ -722,6 +722,65 @@ export const TUNABLES: readonly TunableDef[] = [
     },
   ]),
 
+  ...group('내 연쇄', [
+    {
+      key: 'CHAIN_SETTLE_BODY_SECONDS',
+      positive: true,
+      label: '연쇄 끝 대기',
+      unit: '몸 초',
+      defaultValue: 1.5,
+      description: '마지막으로 번진 뒤 이 시간 동안 더 번지지 않으면 연쇄가 끝난다.',
+    },
+    {
+      key: 'CHAIN_HOP_REAL_SECONDS',
+      positive: true,
+      label: '번짐 간격',
+      unit: '실제 초',
+      defaultValue: 0.35,
+      description: '한꺼번에 번져도 화면에는 이 간격으로 하나씩 보여 준다.',
+    },
+    {
+      key: 'CHAIN_RESULT_REAL_SECONDS',
+      positive: true,
+      label: '결과 글자 시간',
+      unit: '실제 초',
+      defaultValue: 0.9,
+      description: '연쇄가 끝난 뒤 합계(또는 피식, 화면 밖)가 머무는 시간.',
+    },
+    {
+      key: 'CHAIN_FLIGHT_REAL_SECONDS',
+      positive: true,
+      label: '합계 날아가는 시간',
+      unit: '실제 초',
+      defaultValue: 0.5,
+      description: '합계가 시청자 수까지 날아가는 시간.',
+    },
+    {
+      key: 'CHAIN_TEXT_PX',
+      positive: true,
+      label: '연쇄 글자 크기',
+      unit: 'px',
+      defaultValue: 32,
+      range: { min: 16, max: 64, step: 2 },
+      description: '연쇄 글자의 처음 크기.',
+    },
+    {
+      key: 'CHAIN_GROWTH_PER_HOP',
+      label: '번짐마다 커짐',
+      unit: '비율',
+      defaultValue: 0.15,
+      range: 'ratio',
+      description: '번질 때마다 글자와 흔들림이 처음 크기의 이만큼씩 커진다(0이면 그대로).',
+    },
+    {
+      key: 'CHAIN_SHAKE_PX',
+      label: '흔들림 크기',
+      unit: 'px',
+      defaultValue: 4,
+      description: '번질 때 글자와 스튜디오가 흔들리는 폭(0이면 흔들리지 않음).',
+    },
+  ]),
+
   ...group('화면', [
     {
       key: 'EMOTE_BODY_SECONDS',

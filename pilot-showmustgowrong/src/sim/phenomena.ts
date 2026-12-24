@@ -17,6 +17,8 @@ export interface PhenomenonEvent {
   depth: number
   /** 감정 터짐이 낸 사건이거나 그 연쇄인가. 광고로 끊긴 원인에서는 이어지지 않는다. */
   fromBurst: boolean
+  /** 내가 일으킨 연쇄(myChains.ts)의 id. 저절로 난 사건에는 없다. 원인에서 물려받고 광고로 끊긴다. */
+  chainId?: number
   /** 버릇이 낸 기척의 이름 명사(예: '킥킥거림'). 문구를 만들 때 쓴다. */
   label?: string
 }
@@ -94,7 +96,8 @@ export class EventLog {
     const causeDepth = cause?.depth ?? 0
     const depth = partial.intensity === 0 ? causeDepth : causeDepth + 1
     const fromBurst = (partial.fromBurst ?? false) || (cause?.fromBurst ?? false)
-    const event: PhenomenonEvent = { ...partial, id: this.nextId, depth, fromBurst }
+    const chainId = partial.chainId ?? cause?.chainId
+    const event: PhenomenonEvent = { ...partial, id: this.nextId, depth, fromBurst, chainId }
     this.nextId += 1
     this.events.push(event)
     return event
@@ -106,6 +109,11 @@ export class EventLog {
    */
   linkedCauseDepth(causeId: number | null): number {
     return this.linkedCause(causeId, this.nextId)?.depth ?? 0
+  }
+
+  /** 지금 새 사건을 낸다면 원인에서 물려받을 내 연쇄 */
+  linkedChainId(causeId: number | null): number | undefined {
+    return this.linkedCause(causeId, this.nextId)?.chainId
   }
 
   /** 이전 이벤트를 원인으로 한 emit은 depth를 1부터 다시 센다(광고용). causeId는 그대로 기록한다. */

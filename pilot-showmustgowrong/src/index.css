@@ -15,3 +15,51 @@ body,
   width: 100% !important;
   height: 100% !important;
 }
+
+/* 내가 일으킨 연쇄(my-chain spec 3절) */
+.chain-outline {
+  -webkit-text-stroke: 6px #0b1120;
+  paint-order: stroke fill;
+}
+
+.chain-shake {
+  transform: translate(var(--shake-x, 0), var(--shake-y, 0));
+}
+
+.chain-pop {
+  animation: chain-pop 0.18s ease-out;
+}
+
+.chain-landed {
+  animation: chain-landed 0.6s ease-out;
+}
+
+@keyframes chain-pop {
+  from {
+    transform: scale(1.5);
+    opacity: 0.3;
+  }
+}
+
+@keyframes chain-landed {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chain-shake {
+    transform: none;
+  }
+
+  .chain-pop,
+  .chain-landed {
+    animation: none;
+  }
+}
