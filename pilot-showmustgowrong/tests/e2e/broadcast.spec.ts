@@ -7,6 +7,7 @@ import {
   dragTo,
   expectInViewport,
   markPage,
+  monitorActorPoint,
   openBroadcast,
   pageWasKept,
   startFromCasting,
@@ -651,6 +652,36 @@ test('송출 화면 크게에서만 큰 화면에 브라운관 효과가 깔린�
   await page.keyboard.press('l')
   await expect(page.getByTestId('program-monitor').getByTestId('crt')).toBeVisible()
   await expect(page.getByTestId('crt')).toHaveCount(1)
+})
+
+test('송출 화면 크게에서 큰 화면의 출연자를 올려 보고, 눌러 개입하고, 카메라를 끌어 놓는다', async ({ page }) => {
+  await openBroadcast(page)
+  await page.keyboard.press('l')
+  await page.keyboard.press('l')
+  await expect(page.getByTestId('crt')).toBeVisible()
+  const panel = page.getByTestId('intervention-panel')
+
+  const priya = await monitorActorPoint(page, 'priya')
+  await page.mouse.move(priya.x, priya.y)
+  await expect(page.getByTestId('actor-card-layer')).toContainText('프리야')
+  await expectInViewport(page, 'actor-card-layer')
+
+  const slot = await page.getByTestId('switcher-slot-close').boundingBox()
+  if (slot === null) throw new Error('클로즈업 칸이 보이지 않습니다')
+  await page.mouse.move(slot.x + slot.width / 2, slot.y + slot.height / 2)
+  await page.mouse.down()
+  const target = await monitorActorPoint(page, 'priya')
+  await page.mouse.move(target.x, target.y, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByTestId('switcher-slot-close').getByTestId('preview-target')).toContainText('대상 프리야')
+  await expect(panel).toBeHidden()
+
+  const rex = await monitorActorPoint(page, 'rex')
+  await page.mouse.click(rex.x, rex.y)
+  await expect(panel.getByTestId('target-rex')).toHaveAttribute('aria-pressed', 'true')
+  const mo = await monitorActorPoint(page, 'mo')
+  await page.mouse.click(mo.x, mo.y)
+  await expect(panel.getByTestId('target-mo')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('개입 중 판단 카드에 지금 누르면 어떻게 될지가 보이고 Esc로 닫힌다', async ({ page }) => {

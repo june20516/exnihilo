@@ -148,3 +148,12 @@ body,
     display: none;
   }
 }
+
+/* 클로즈업 카메라를 끄는 동안의 커서. onTarget은 놓으면 대상이 바뀌는 출연자 위다 */
+html[data-aim='dragging'] * {
+  cursor: grabbing !important;
+}
+
+html[data-aim='onTarget'] * {
+  cursor: copy !important;
+}

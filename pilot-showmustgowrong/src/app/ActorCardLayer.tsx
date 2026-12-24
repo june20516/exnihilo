@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef } from 'react'
 import type { PerformerDef } from '@/content/types'
 import type { ActorView } from '@/sim/engineTypes'
 import { ActorInfoCard } from './ActorInfoCard'
+import type { HoverSurface } from './hoverTipContent'
 import { ACTOR_BODY_BOX, CARD_GAP, placeCardInPanel, type BodyBox } from './cardPlacement'
 
-/** 카드를 띄울 출연자와 자리(스튜디오 패널 안쪽 CSS 좌표) */
+/** 카드를 띄울 출연자와 자리(그 화면 칸 안쪽 CSS 좌표) */
 export interface ActorCardAnchor {
+  surface: HoverSurface
   actorId: string
   x: number
   y: number
@@ -21,7 +23,7 @@ interface ActorCardLayerProps {
 }
 
 /**
- * 스튜디오 패널(offsetParent) 안에 정보 카드를 놓는다. 카드 크기를 잰 뒤 placeCardInPanel로 자리를 정하고,
+ * 스튜디오 패널이나 송출 화면 칸(offsetParent) 안에 정보 카드를 놓는다. 카드 크기를 잰 뒤 placeCardInPanel로 자리를 정하고,
  * 그 전에는 숨겨 두어(visibility) 엉뚱한 자리에서 깜박이지 않게 한다. 내용 높이가 프레임마다 바뀔 수 있어 렌더마다 다시 잰다.
  */
 export function ActorCardLayer({ anchor, actor, performer, nameOf }: ActorCardLayerProps) {

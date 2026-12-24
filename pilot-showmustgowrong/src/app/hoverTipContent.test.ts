@@ -123,7 +123,7 @@ describe('hoverTipContent', () => {
 
 describe('resolveHoverTip', () => {
   it('자리는 그대로 두고 내용은 지금 view로 다시 만든다(장비가 부서지면 바뀐다)', () => {
-    const anchor = { hit: { kind: 'equipment', id: LIGHT.id } as const, x: 40, y: 50 }
+    const anchor = { surface: 'studio', hit: { kind: 'equipment', id: LIGHT.id }, x: 40, y: 50 } as const
     const before = resolveHoverTip(anchor, VIEW, SETUP)
     const after = resolveHoverTip(
       anchor,
@@ -135,7 +135,7 @@ describe('resolveHoverTip', () => {
   })
 
   it('현상이 사라지면 설명을 닫는다(null)', () => {
-    const anchor = { hit: { kind: 'phenomenon', id: NOISE.id } as const, x: 10, y: 20 }
+    const anchor = { surface: 'studio', hit: { kind: 'phenomenon', id: NOISE.id }, x: 10, y: 20 } as const
     expect(resolveHoverTip(anchor, VIEW, SETUP)?.title).toBe(NOISE.text)
     expect(resolveHoverTip(anchor, { ...VIEW, recentPhenomena: [] }, SETUP)).toBeNull()
   })

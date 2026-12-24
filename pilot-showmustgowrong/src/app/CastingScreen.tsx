@@ -101,7 +101,7 @@ interface SeatSlotProps {
 
 function SeatSlot({ seat, person, onRemove, onDropPerson }: SeatSlotProps) {
   const [hovered, setHovered] = useState(false)
-  const { name } = SEAT_DEFS[seat]
+  const { name, trait } = SEAT_DEFS[seat]
   const dropHandlers = {
     // 기본 동작을 막아야 놓을 수 있는 곳이 된다
     onDragOver: (event: DragEvent) => {
@@ -126,6 +126,7 @@ function SeatSlot({ seat, person, onRemove, onDropPerson }: SeatSlotProps) {
       >
         <span className="text-2xl font-black text-slate-300">{name}</span>
         <span className="text-sm">비어 있음</span>
+        <span className="text-sm text-slate-300">{trait}</span>
       </div>
     )
   }
@@ -152,7 +153,8 @@ function SeatSlot({ seat, person, onRemove, onDropPerson }: SeatSlotProps) {
         <span className="block text-lg leading-tight font-black" style={{ color: person.color }}>
           {person.shortName}
         </span>
-        <span className="mt-2 block text-xs text-slate-500">누르면 뺌</span>
+        <span className="mt-2 block text-xs leading-snug break-keep text-slate-300">{trait}</span>
+        <span className="mt-1 block text-xs text-slate-500">누르면 뺌</span>
       </span>
     </button>
   )

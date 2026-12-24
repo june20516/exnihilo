@@ -56,6 +56,27 @@ export function withSensitivities(
   return result
 }
 
+/** 두 규칙의 양을 더한 규칙. 둘은 같은 열쇠여야 한다 */
+function sumSensitivity(own: SensitivityDef, extra: SensitivityDef): SensitivityDef {
+  if (own.on === 'event' && extra.on === 'event') return { ...own, amount: own.amount + extra.amount }
+  if (own.on === 'situation' && extra.on === 'situation') {
+    return { ...own, perShowMinute: own.perShowMinute + extra.perShowMinute }
+  }
+  return own
+}
+
+/** base에 extras를 얹는다. 같은 열쇠의 항목은 양을 더하고 없으면 뒤에 붙인다. */
+export function addSensitivities(
+  base: readonly SensitivityDef[],
+  extras: readonly SensitivityDef[],
+): SensitivityDef[] {
+  return extras.reduce<SensitivityDef[]>((result, extra) => {
+    const same = result.some((own) => sensitivityKey(own) === sensitivityKey(extra))
+    if (!same) return [...result, extra]
+    return result.map((own) => (sensitivityKey(own) === sensitivityKey(extra) ? sumSensitivity(own, extra) : own))
+  }, [...base])
+}
+
 /** 모든 출연자가 갖는 공용 터짐(작은 것은 강도 1, 큰 것은 강도 2) */
 export const COMMON_BURSTS: Record<CommonEmotionId, BurstDef> = {
   irritation: {

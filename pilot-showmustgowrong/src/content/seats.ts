@@ -1,10 +1,23 @@
-import { SEATS, type DirectiveDef, type PerformerDef, type PersonDef, type Seat } from './types'
+import { addSensitivities } from './commonMind'
+import { tuned } from './tuning'
+import {
+  SEATS,
+  type DirectiveDef,
+  type PerformerDef,
+  type PersonDef,
+  type Seat,
+  type SensitivityDef,
+} from './types'
 
 interface SeatDef {
   /** 화면에 보이는 자리 이름 */
   name: string
   /** 누가 앉든 그 자리가 주는 지시. 다른 자리와의 관계를 건드린다 */
   directive: DirectiveDef
+  /** 그 자리에 앉으면 어떻게 되는지 한 줄(섭외 화면) */
+  trait: string
+  /** 누가 앉든 방송 내내 더 쌓이는 감정. 그 사람의 규칙에 더한다 */
+  feelings: SensitivityDef[]
 }
 
 export const SEAT_DEFS: Record<Seat, SeatDef> = {
@@ -21,6 +34,16 @@ export const SEAT_DEFS: Record<Seat, SeatDef> = {
         action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'guest' } }] },
       },
     },
+    trait: '진행이 밋밋하면 불안해진다',
+    feelings: [
+      {
+        emotion: 'anxiety',
+        on: 'situation',
+        situation: { kind: 'silence' },
+        perShowMinute: tuned('seat.host.anxiety.silence.perShowMinute'),
+        label: { noun: '진행 부담', clause: '밋밋한 진행에 속이 타는' },
+      },
+    ],
   },
   panel: {
     name: '패널',
@@ -35,24 +58,38 @@ export const SEAT_DEFS: Record<Seat, SeatDef> = {
         action: { pose: 'laugh', emits: [{ kind: 'laughter', intensity: 1, target: { tag: 'host' } }] },
       },
     },
+    trait: '누가 웃으면 덩달아 들뜬다',
+    feelings: [
+      {
+        emotion: 'excitement',
+        on: 'event',
+        kind: 'laughter',
+        scope: 'perceived',
+        amount: tuned('seat.panel.excitement.laughter.amount'),
+      },
+    ],
   },
   guest: {
     name: '게스트',
     directive: {
-      id: 'approachHost',
-      label: 'MC한테 가 보세요',
-      expect: 'MC에게 바짝 다가가 짜증을 돋운다',
+      id: 'confrontPanel',
+      label: '패널에게 따지세요',
+      expect: '패널에게 따져 짜증을 돋운다',
       effect: {
         kind: 'goad',
-        target: { tag: 'host' },
+        target: { tag: 'panel' },
         emotion: 'irritation',
-        action: {
-          pose: 'idle',
-          move: { type: 'dash', toward: { tag: 'host' }, speed: 4 },
-          emits: [{ kind: 'noise', intensity: 1, target: 'none' }],
-        },
+        action: { pose: 'angry', emits: [{ kind: 'anger', intensity: 1, target: { tag: 'panel' } }] },
       },
     },
+    trait: '자기를 비웃거나 몰아세우면 더 욱한다',
+    feelings: (['anger', 'laughter'] as const).map((kind) => ({
+      emotion: 'irritation',
+      on: 'event',
+      kind,
+      scope: 'targetsSelf',
+      amount: tuned('seat.guest.irritation.targeted.amount'),
+    })),
   },
   challenger: {
     name: '도전자',
@@ -67,6 +104,23 @@ export const SEAT_DEFS: Record<Seat, SeatDef> = {
         action: { pose: 'idle', move: { type: 'dash', toward: { tag: 'host' }, speed: 6 }, emits: [] },
       },
     },
+    trait: '시끄럽거나 부딪히면 달아오른다',
+    feelings: [
+      {
+        emotion: 'excitement',
+        on: 'event',
+        kind: 'noise',
+        scope: 'perceived',
+        amount: tuned('seat.challenger.excitement.noise.amount'),
+      },
+      {
+        emotion: 'excitement',
+        on: 'event',
+        kind: 'impact',
+        scope: 'targetsSelf',
+        amount: tuned('seat.challenger.excitement.impact.amount'),
+      },
+    ],
   },
 }
 
@@ -77,15 +131,17 @@ function goadsSeat({ effect }: DirectiveDef, seat: Seat): boolean {
   return effect.kind === 'goad' && effect.target.tag === seat
 }
 
-/** 사람을 자리에 앉혀 방송용 출연자로 만든다. 자리 지시는 그 사람의 첫 지시 다음에 온다 */
+/** 사람을 자리에 앉혀 방송용 출연자로 만든다. 자리 지시는 그 사람의 첫 지시 다음에 오고, 자리의 감정은 그 사람의 감정 규칙에 더한다 */
 export function takeSeat(person: PersonDef, seat: Seat): PerformerDef {
-  const { name, directive } = SEAT_DEFS[seat]
+  const { name, directive, feelings } = SEAT_DEFS[seat]
+  const { mind } = person
   const [first, ...rest] = person.directives.filter((own) => !goadsSeat(own, seat))
   return {
     ...person,
     role: name,
     tags: [...person.tags, seat],
     directives: first === undefined ? [directive] : [first, directive, ...rest],
+    ...(mind !== undefined && { mind: { ...mind, sensitivities: addSensitivities(mind.sensitivities, feelings) } }),
   }
 }
 

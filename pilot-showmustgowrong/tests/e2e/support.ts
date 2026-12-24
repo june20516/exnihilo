@@ -86,6 +86,15 @@ export async function dragTo(page: Page, from: { x: number; y: number }, actorId
   await page.mouse.up()
 }
 
+/** 송출 화면에 그려진 출연자 몸 중심의 페이지 좌표 */
+export async function monitorActorPoint(page: Page, actorId: string): Promise<{ x: number; y: number }> {
+  const monitor = page.getByTestId('program-monitor')
+  await expect(monitor).toHaveAttribute('data-actor-points', new RegExp(`"${actorId}"`))
+  const points: Record<string, [number, number]> = JSON.parse((await monitor.getAttribute('data-actor-points')) ?? '{}')
+  const [x, y] = points[actorId]
+  return { x, y }
+}
+
 /** 스튜디오의 클로즈업 카메라 표시에서 출연자까지 끈다. */
 export async function dragCloseupTo(page: Page, actorId: string): Promise<void> {
   const box = await page.getByTestId('studio-host').boundingBox()

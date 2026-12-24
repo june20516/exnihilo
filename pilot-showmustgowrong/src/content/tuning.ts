@@ -485,6 +485,48 @@ export const TUNABLES: readonly TunableDef[] = [
     },
   ]),
 
+  ...group('자리', [
+    {
+      key: 'seat.host.anxiety.silence.perShowMinute',
+      positive: true,
+      label: 'MC 밋밋함 불안',
+      unit: '극 중 분당',
+      defaultValue: 4,
+      description: '눈에 띄는 일이 없을 때 MC 자리에 앉은 사람에게 쌓이는 불안.',
+    },
+    {
+      key: 'seat.panel.excitement.laughter.amount',
+      positive: true,
+      label: '패널 웃음 흥분',
+      unit: '감정',
+      defaultValue: 8,
+      description: '웃음을 들을 때 패널 자리에 앉은 사람에게 더 쌓이는 흥분. 다른 자리는 보통 6이다.',
+    },
+    {
+      key: 'seat.guest.irritation.targeted.amount',
+      positive: true,
+      label: '게스트 짜증',
+      unit: '감정',
+      defaultValue: 10,
+      description: '자기를 향한 화나 웃음에 게스트 자리에 앉은 사람에게 더 쌓이는 짜증. 다른 자리는 보통 화 15, 웃음 10이다.',
+    },
+    {
+      key: 'seat.challenger.excitement.noise.amount',
+      positive: true,
+      label: '도전자 소음 흥분',
+      unit: '감정',
+      defaultValue: 6,
+      description: '소음을 들을 때 도전자 자리에 앉은 사람에게 더 쌓이는 흥분. 다른 자리는 보통 4다.',
+    },
+    {
+      key: 'seat.challenger.excitement.impact.amount',
+      positive: true,
+      label: '도전자 충돌 흥분',
+      unit: '감정',
+      defaultValue: 15,
+      description: '부딪힐 때 도전자 자리에 앉은 사람에게 더 쌓이는 흥분.',
+    },
+  ]),
   ...group('코너', [
     {
       key: 'CORNER_GAIN_FAST',

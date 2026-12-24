@@ -135,7 +135,7 @@ describe('토크쇼 콘텐츠', () => {
         ['rex', 'stepUp', 'soothe', 'self', 'attention'],
         ['priya', 'cutHost', 'goad', 'host', 'irritation'],
         ['priya', 'laughBig', 'release', 'self', 'excitement'],
-        ['okafor', 'approachHost', 'goad', 'host', 'irritation'],
+        ['okafor', 'confrontPanel', 'goad', 'panel', 'irritation'],
         ['okafor', 'rebut', 'release', 'self', 'irritation'],
         ['okafor', 'calmDown', 'soothe', 'self', 'irritation'],
         ['mo', 'approachHost', 'goad', 'host', 'anxiety'],

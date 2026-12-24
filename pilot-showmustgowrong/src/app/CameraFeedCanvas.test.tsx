@@ -4,7 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { LINEUP } from '@/content/lineup'
 import { TALK_SHOW } from '@/content/talkShow'
 import { Broadcast, type BroadcastView } from '@/sim/engine'
-import { CameraFeedCanvas } from './CameraFeedCanvas'
+import { createRef } from 'react'
+import { CameraFeedCanvas, type FeedHandle } from './CameraFeedCanvas'
 
 const PERFORMERS = new Map(LINEUP.performers.map((performer) => [performer.id, performer]))
 const CAMERA = TALK_SHOW.cameras[0]
@@ -308,5 +309,26 @@ describe('CameraFeedCanvas', () => {
     const layers = [screen.getByRole('img'), screen.getByTestId('crt'), screen.getByTestId('feed-labels')]
     expect([...(layers[0].parentElement?.children ?? [])]).toEqual(layers)
     expect([...written]).toEqual([layers[2]])
+  })
+
+  it('그린 출연자의 자리를 화면 좌표로 찾아 준다', () => {
+    const { context } = fakeContext()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    size = { width: 700, height: 600 }
+    const feed = createRef<FeedHandle>()
+    render(
+      <CameraFeedCanvas
+        view={view}
+        camera={CAMERA}
+        audienceZone={TALK_SHOW.audienceZone}
+        performers={PERFORMERS}
+        ref={feed}
+      />,
+    )
+    const bodies = feed.current?.bodies() ?? []
+    expect(bodies.map(({ id }) => id).sort()).toEqual(view.actors.map(({ id }) => id).sort())
+    const front = bodies[bodies.length - 1]
+    expect(feed.current?.actorAt(front.x, front.y)).toEqual(front)
+    expect(feed.current?.actorAt(front.x, front.y - front.halfHeight - 200)).toBeNull()
   })
 })

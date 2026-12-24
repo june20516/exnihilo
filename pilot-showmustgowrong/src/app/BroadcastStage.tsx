@@ -9,7 +9,7 @@ import { ChainBanner, FlyingTotal } from './ChainBanner'
 import { shakeStyle } from './chainText'
 import { CornerTitle } from './CornerTitle'
 import { HoverTip } from './HoverTip'
-import { sourceName, type HoverTipState } from './hoverTipContent'
+import { sourceName, type HoverSurface, type HoverTipState } from './hoverTipContent'
 import { EventLog, TOP_BAND_HEIGHT, TopBand } from './Hud'
 import { hotkeyPersonIds } from './hotkeys'
 import { InterventionPanel } from './InterventionPanel'
@@ -17,7 +17,7 @@ import type { InterventionTarget } from './interventionTargets'
 import { GAUGE_LABELS } from './labels'
 import { sortPeopleLongestFirst, type LogPerson } from './logSegments'
 import { LAYOUT_GRIDS, layoutStorage, loadLayout, nextLayout, saveLayout, type LayoutMode } from './layout'
-import { OnAirColumn } from './OnAirColumn'
+import { OnAirColumn, type MonitorBindings } from './OnAirColumn'
 import { performerPalette, type PerformerPalette } from './performerPalette'
 import { TrendChart } from './TrendChart'
 import type { TrendRecorder } from './trendRecorder'
@@ -40,6 +40,7 @@ export interface StudioBindings {
   onPointerDown(event: PointerEvent<HTMLDivElement>): void
   /** 오른쪽 열의 추적 카메라 화면에서 끌어 조준하기를 시작한다. */
   onAimDragStart(cameraId: string, event: PointerEvent<HTMLElement>): void
+  monitor: MonitorBindings
 }
 
 export interface BroadcastStageProps {
@@ -139,6 +140,15 @@ export function BroadcastStage({
   const cardActor = actorCard === null ? undefined : view?.actors.find((actor) => actor.id === actorCard.actorId)
   const cardPerformer = actorCard === null ? undefined : performers.get(actorCard.actorId)
   const cardShown = actorCard !== null && cardActor !== undefined && cardPerformer !== undefined
+  const cardOn = (surface: HoverSurface): boolean => cardShown && actorCard.surface === surface
+  const actorCardLayer = cardShown && (
+    <ActorCardLayer
+      anchor={actorCard}
+      actor={cardActor}
+      performer={cardPerformer}
+      nameOf={(id) => sourceName(id, { ...setup, show })}
+    />
+  )
   const highlightedEventId = slowmo === 'auto' ? (view?.autoSlowmo?.eventId ?? null) : null
   const alertGauge = slowmo === 'auto' ? (view?.autoSlowmo?.gauge ?? null) : null
 
@@ -217,7 +227,7 @@ export function BroadcastStage({
           style={{ gridArea: 'studio', ...shakeStyle(chainShow) }}
           className={`chain-shake relative min-h-0 min-w-0 rounded-xl border-2 border-slate-800 bg-[#14141c] ${
             grid.mainArea === 'studio' ? '' : 'aspect-video'
-          } ${cardShown ? 'z-[13]' : ''}`}
+          } ${cardOn('studio') ? 'z-[13]' : ''}`}
         >
           <div
             ref={studio?.hostRef}
@@ -234,14 +244,7 @@ export function BroadcastStage({
             </div>
           )}
           {hoverTip !== null && <HoverTip tip={hoverTip} />}
-          {cardShown && (
-            <ActorCardLayer
-              anchor={actorCard}
-              actor={cardActor}
-              performer={cardPerformer}
-              nameOf={(id) => sourceName(id, { ...setup, show })}
-            />
-          )}
+          {cardOn('studio') && actorCardLayer}
         </div>
         {view !== null && (
           <OnAirColumn
@@ -252,6 +255,8 @@ export function BroadcastStage({
             hotkeyIds={hotkeyIds}
             onSwitch={(cameraId) => controls.send({ type: 'switch', cameraId })}
             onAimDragStart={studio?.onAimDragStart}
+            monitor={studio?.monitor}
+            monitorRaised={cardOn('monitor')}
             previews={grid.previews}
             monitorFills={grid.mainArea === 'monitor'}
             dimStyle={interventionOpen ? DIM_STYLE : undefined}
@@ -263,6 +268,12 @@ export function BroadcastStage({
               />
             }
           />
+        )}
+        {/* 송출 화면 칸은 넘치는 것을 자르므로 정보 카드는 그 칸과 겹친 층에 놓는다 */}
+        {cardOn('monitor') && (
+          <div style={{ gridArea: 'monitor' }} className="pointer-events-none absolute inset-0 z-20">
+            {actorCardLayer}
+          </div>
         )}
         {/* 슬로모션 배지와 광고 화면은 배치와 상관없이 크게 보이는 칸(송출 화면 크게에서는 송출 모니터) 위에 띄운다(Ruling 10) */}
         <div

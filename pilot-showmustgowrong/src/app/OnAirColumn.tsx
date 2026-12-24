@@ -1,13 +1,22 @@
-import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent, ReactNode, Ref } from 'react'
 import type { CameraDef, PerformerDef, ShowDef } from '@/content/types'
 import type { BroadcastView } from '@/sim/engine'
 import type { CameraAimMode } from '@/sim/engineTypes'
 import type { Caption } from '@/script/scriptRunner'
-import { CameraFeedCanvas } from './CameraFeedCanvas'
+import { CameraFeedCanvas, type FeedHandle } from './CameraFeedCanvas'
 import { CaptionBand } from './CaptionBand'
 import { PERSON_KEYS } from './hotkeys'
 import { KeyCap } from './KeyCap'
 import { SWITCHER_KEYS, cameraName } from './labels'
+
+/** 송출 화면의 출연자를 스튜디오처럼 조작하기 위한 DOM 연결(정적 렌더 테스트에서는 없다) */
+export interface MonitorBindings {
+  ref: Ref<HTMLElement>
+  feedRef: Ref<FeedHandle>
+  onClick(event: MouseEvent<HTMLElement>): void
+  onMouseMove(event: MouseEvent<HTMLElement>): void
+  onMouseLeave(): void
+}
 
 interface OnAirColumnProps {
   view: BroadcastView
@@ -20,6 +29,9 @@ interface OnAirColumnProps {
   onSwitch(cameraId: string): void
   /** 추적 카메라 화면을 누르면 스튜디오의 출연자에게 끌어 대상을 바꾸기 시작한다. 없으면 끌 수 없다. */
   onAimDragStart?(cameraId: string, event: PointerEvent<HTMLElement>): void
+  monitor?: MonitorBindings
+  /** 출연자 정보 카드가 송출 화면에 떠 있는가. 나머지를 흐리게 하는 덮개 위로 올린다 */
+  monitorRaised?: boolean
   /** 맨 아래 개입·광고 버튼 */
   actions: ReactNode
   /** 미리보기 3칸 방향. 오른쪽 칸이 넓으면(기본 배치) 가로, 260px로 좁으면 세로 */
@@ -96,6 +108,8 @@ export function OnAirColumn({
   hotkeyIds,
   onSwitch,
   onAimDragStart,
+  monitor,
+  monitorRaised = false,
   actions,
   previews,
   monitorFills,
@@ -115,9 +129,14 @@ export function OnAirColumn({
         data-testid="program-monitor"
         data-on-air="true"
         aria-label="송출 중인 카메라"
+        ref={monitor?.ref}
         onPointerDown={aimHandler(onAir)}
-        style={{ gridArea: 'monitor', ...dimStyle }}
-        className="flex min-h-0 min-w-0 flex-col gap-1.5 rounded-xl border-2 border-red-500 bg-slate-900 p-2 text-left shadow-[0_0_14px_rgba(239,68,68,0.35)]"
+        onClick={monitor?.onClick}
+        onMouseMove={monitor?.onMouseMove}
+        onMouseLeave={monitor?.onMouseLeave}
+        // 크게 볼 때는 개입 중에도 여기서 사람을 고르므로 흐리지 않는다
+        style={{ gridArea: 'monitor', ...(monitorFills ? undefined : dimStyle) }}
+        className={`${monitorRaised ? 'relative z-[13]' : ''} flex min-h-0 min-w-0 flex-col gap-1.5 rounded-xl border-2 border-red-500 bg-slate-900 p-2 text-left shadow-[0_0_14px_rgba(239,68,68,0.35)]`}
       >
         <span className="flex items-center justify-between gap-2">
           <span
@@ -144,6 +163,7 @@ export function OnAirColumn({
             audienceZone={show.audienceZone}
             performers={performers}
             crt={monitorFills}
+            ref={monitor?.feedRef}
           />
           <CaptionBand caption={caption} performers={performers} />
         </span>

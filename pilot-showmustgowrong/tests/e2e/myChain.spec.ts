@@ -16,7 +16,8 @@ test('지시하면 연쇄 글자가 바로 뜨고, 합계가 시청자 수로 �
   await expect(page.getByTestId('chain-banner')).toBeVisible({ timeout: 1000 })
   await expect(page.locator('[data-log-mine="true"]').first()).toBeVisible()
   await expect(page.getByTestId('chain-banner')).toHaveAttribute('data-phase', 'total', { timeout: 15_000 })
-  await expect(page.getByTestId('chain-flying')).toBeVisible({ timeout: 5000 })
+  // 합계가 뜬 사이 상대가 터지면 연쇄가 다시 이어지고, 새 합계가 날아간다
+  await expect(page.getByTestId('chain-flying')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('chain-flying')).toHaveCount(0, { timeout: 5000 })
   await expect(page.locator('.chain-landed')).toBeVisible()
   await expect(page.locator('.chain-landed')).toHaveCount(0)

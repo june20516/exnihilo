@@ -80,7 +80,7 @@ export function HelpDialog({ setup, onClose }: HelpDialogProps) {
             <KeyHint hotkey="`">수치 조정</KeyHint>
           </HelpRow>
           <HelpRow title="마우스">
-            <Note>출연자·스태프에 올리면 정보를 보고, 누르면 바로 개입합니다.</Note>
+            <Note>스튜디오나 송출 화면의 출연자에 올리면 정보를 보고, 누르면 바로 개입합니다.</Note>
             <Note>클로즈업 카메라나 그 화면을 출연자에게 끌어 놓으면 비출 대상이 바뀝니다.</Note>
           </HelpRow>
         </dl>

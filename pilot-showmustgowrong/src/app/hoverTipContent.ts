@@ -15,8 +15,12 @@ export interface HoverTipState extends HoverTipContent {
   y: number
 }
 
-/** 호버 설명을 붙인 대상과 그 자리(스튜디오 영역 안의 CSS 좌표). 내용은 매 view마다 다시 구한다. */
+/** 출연자를 보고 조작할 수 있는 화면 */
+export type HoverSurface = 'studio' | 'monitor'
+
+/** 호버 설명을 붙인 대상과 그 자리(그 화면 칸 안의 CSS 좌표). 내용은 매 view마다 다시 구한다. */
 export interface HoverAnchor {
+  surface: HoverSurface
   hit: StudioHit
   x: number
   y: number

@@ -117,6 +117,15 @@ const MIND_KEYS: [string, readonly SensitivityDef[], string, SituationKind, Rate
   ['mind.vasquez.showmanship.closeUp.perShowMinute', VASQUEZ_MIND.sensitivities, 'showmanship', 'closeUp', 'perShowMinute'],
 ]
 
+/** 자리가 더하는 감정 */
+const SEAT_KEYS = [
+  'seat.host.anxiety.silence.perShowMinute',
+  'seat.panel.excitement.laughter.amount',
+  'seat.guest.irritation.targeted.amount',
+  'seat.challenger.excitement.noise.amount',
+  'seat.challenger.excitement.impact.amount',
+]
+
 /** 0이면 고장 나는 항목(tuning.ts 머리 주석의 규칙) */
 const POSITIVE_KEYS: readonly string[] = [
   'CHAIN_SPEED',
@@ -144,6 +153,7 @@ const POSITIVE_KEYS: readonly string[] = [
   'AD_BREAK_REAL_SECONDS',
   // 콘텐츠 검증이 0을 거부한다
   ...MIND_KEYS.map(([key]) => key),
+  ...SEAT_KEYS,
   'mind.chet.excitement.impact.amount',
   'mind.tyler.anxiety.noise.amount',
   'mind.tyler.anxiety.anger.amount',
@@ -169,10 +179,10 @@ describe('게임 조정 목록', () => {
 
   it('표의 모든 키가 조정 목록에 있다', () => {
     const keys = TUNABLES.map((def) => def.key)
-    for (const key of [...BALANCE_KEYS, ...OTHER_KEYS, ...MIND_KEYS.map(([key]) => key)]) {
+    for (const key of [...BALANCE_KEYS, ...OTHER_KEYS, ...SEAT_KEYS, ...MIND_KEYS.map(([key]) => key)]) {
       expect(keys).toContain(key)
     }
-    expect(keys).toHaveLength(BALANCE_KEYS.length + OTHER_KEYS.length + MIND_KEYS.length)
+    expect(keys).toHaveLength(BALANCE_KEYS.length + OTHER_KEYS.length + SEAT_KEYS.length + MIND_KEYS.length)
   })
 
   it('모든 항목이 묶음, 이름, 단위, 설명을 갖는다', () => {

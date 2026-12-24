@@ -13,6 +13,7 @@ import { clientToCanvas } from '@/render/geometry'
 import type { BroadcastInput, BroadcastSetup, BroadcastView } from '@/sim/engine'
 import { BroadcastStage, type StudioBindings } from './BroadcastStage'
 import { ErrorScreen } from './ErrorScreen'
+import type { FeedHandle } from './CameraFeedCanvas'
 import type { ActorCardAnchor } from './ActorCardLayer'
 import { resolveHoverTip, type HoverAnchor, type HoverTipState } from './hoverTipContent'
 import { HelpDialog } from './HelpDialog'
@@ -43,6 +44,12 @@ const STUDIO_MODES: Record<Slowmo, StudioMode> = {
   auto: 'auto',
 }
 
+/** 화면에 보이는 넓이(px²) */
+function areaOf(element: HTMLElement): number {
+  const { width, height } = element.getBoundingClientRect()
+  return width * height
+}
+
 /** 판단 카드에서 선이 나가는 높이(카드 위에서, px) */
 const LINK_CARD_OFFSET_Y = 24
 
@@ -65,6 +72,8 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const rowRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLElement>(null)
+  const monitorRef = useRef<HTMLElement>(null)
+  const feedRef = useRef<FeedHandle>(null)
   const linkRef = useRef<SVGGElement>(null)
   const rendererRef = useRef<StudioRenderer | null>(null)
   const [rendererError, setRendererError] = useState<string | null>(null)
@@ -73,7 +82,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const [selectedTarget, setSelectedTarget] = useState<InterventionTarget | null>(null)
   /** 호버 설명의 대상과 자리. 내용은 렌더마다 지금 view로 다시 구한다(resolveHoverTip). */
   const [hoverAnchor, setHoverAnchor] = useState<HoverAnchor | null>(null)
-  /** 지금 호버 설명을 띄운 대상("kind:id"). 같은 대상 위의 mousemove는 건너뛴다. */
+  /** 지금 호버 설명을 띄운 대상("surface:kind:id"). 같은 대상 위의 mousemove는 건너뛴다. */
   const hoverKeyRef = useRef<string | null>(null)
 
   // 렌더러 생명주기. StrictMode 이중 마운트에서는 AbortController로 앞의 생성을 취소한다.
@@ -105,7 +114,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     }
   }, [show, performers, bench, studioVisible])
 
-  /** 판단 카드 오른쪽 위에서 스튜디오의 대상까지 선을 긋는다. 대상이 없으면 숨긴다. */
+  /** 판단 카드 오른쪽 위에서 더 크게 보이는 화면(스튜디오나 송출 화면)의 대상까지 선을 긋는다. 대상이 없으면 숨긴다. */
   const updateLink = useCallback((target: InterventionTarget | null): void => {
     const link = linkRef.current
     if (link === null) return
@@ -128,8 +137,11 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     const scaleY = hostRect.height / renderer.size.height
     const line = link.querySelector('line')
     const dot = link.querySelector('circle')
-    const toX = hostRect.left - rowRect.left + anchor.x * scaleX
-    const toY = hostRect.top - rowRect.top + anchor.y * scaleY
+    const monitor = monitorRef.current
+    const monitorIsMain = monitor !== null && areaOf(monitor) > areaOf(host)
+    const monitorBody = monitorIsMain ? feedRef.current?.bodies().find(({ id }) => id === target?.id) : undefined
+    const toX = (monitorBody?.x ?? hostRect.left + anchor.x * scaleX) - rowRect.left
+    const toY = (monitorBody?.y ?? hostRect.top + anchor.y * scaleY) - rowRect.top
     line?.setAttribute('x1', String(cardRect.right - rowRect.left))
     line?.setAttribute('y1', String(cardRect.top - rowRect.top + LINK_CARD_OFFSET_Y))
     line?.setAttribute('x2', String(toX))
@@ -165,6 +177,10 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
       if (point !== null) cameraAnchors[camera.id] = [point.x * scaleX, point.y * scaleY]
     }
     host.dataset.cameraAnchors = JSON.stringify(cameraAnchors)
+    const monitor = monitorRef.current
+    if (monitor === null) return
+    const points = (feedRef.current?.bodies() ?? []).map(({ id, x, y }) => [id, [x, y]])
+    monitor.dataset.actorPoints = JSON.stringify(Object.fromEntries(points))
   }, [show])
 
   // 몸 0.5초마다 한 점만 찍으므로 프레임마다 불러도 같은 구간에서는 건너뛴다
@@ -286,6 +302,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const aimDrag = useAimDrag({
     rendererRef,
     hostRef,
+    feedRef,
     view,
     clickState,
     send,
@@ -320,6 +337,14 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
     }
   }
 
+  /** 같은 대상 위에서 움직이면 자리를 옮기지 않는다(설명은 처음 올라간 자리에 머문다). */
+  const showHover = (anchor: HoverAnchor | null): void => {
+    const key = anchor === null ? null : `${anchor.surface}:${anchor.hit.kind}:${anchor.hit.id}`
+    if (key === hoverKeyRef.current) return
+    hoverKeyRef.current = key
+    setHoverAnchor(anchor)
+  }
+
   const studio: StudioBindings = {
     rowRef,
     hostRef,
@@ -336,11 +361,11 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
       const cameraId = found === null ? null : trackingCameraAt(found.canvas.x, found.canvas.y)
       if (cameraId === null) return
       event.preventDefault()
-      aimDrag.start(cameraId, event.clientX, event.clientY, true)
+      aimDrag.start(cameraId, event.clientX, event.clientY)
     },
     onAimDragStart: (cameraId, event) => {
       if (clickState.phase !== 'live' || event.button !== 0) return
-      aimDrag.start(cameraId, event.clientX, event.clientY, false)
+      aimDrag.start(cameraId, event.clientX, event.clientY)
     },
     onMouseMove: (event) => {
       if (aimDrag.isDragging()) return
@@ -352,15 +377,37 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
       }
       // 호버 설명은 개입 밖에서만(개입 중에는 판단 카드가 주인공이다).
       const hit = found === null || view === null || interventionOpen ? null : found.hit
-      // 같은 대상 위에서 움직이면 자리를 옮기지 않는다(설명은 처음 올라간 자리에 머문다).
-      const key = hit === null ? null : `${hit.kind}:${hit.id}`
-      if (key === hoverKeyRef.current) return
-      hoverKeyRef.current = key
-      setHoverAnchor(hit === null || found === null ? null : { hit, x: found.x, y: found.y, body: found.body })
+      showHover(hit === null || found === null ? null : { surface: 'studio', hit, x: found.x, y: found.y, body: found.body })
     },
-    onMouseLeave: () => {
-      hoverKeyRef.current = null
-      setHoverAnchor(null)
+    onMouseLeave: dismissCards,
+    monitor: {
+      ref: monitorRef,
+      feedRef,
+      onClick: (event) => {
+        if (aimDrag.consumeClick()) return
+        const body = feedRef.current?.actorAt(event.clientX, event.clientY) ?? null
+        if (body !== null) clickStudio({ kind: 'actor', id: body.id })
+      },
+      onMouseMove: (event) => {
+        if (aimDrag.isDragging()) return
+        const body = feedRef.current?.actorAt(event.clientX, event.clientY) ?? null
+        const { style } = event.currentTarget
+        style.cursor = body === null ? '' : 'pointer'
+        if (body === null || interventionOpen) {
+          showHover(null)
+          return
+        }
+        const cell = event.currentTarget.getBoundingClientRect()
+        const { id, halfWidth, halfHeight } = body
+        showHover({
+          surface: 'monitor',
+          hit: { kind: 'actor', id },
+          x: body.x - cell.left,
+          y: body.y - cell.top,
+          body: { halfWidth, halfHeight },
+        })
+      },
+      onMouseLeave: dismissCards,
     },
   }
 
@@ -368,7 +415,7 @@ export function BroadcastScreen({ setup, onRestart }: BroadcastScreenProps) {
   const tipAnchor = interventionOpen ? null : hoverAnchor
   const actorCard: ActorCardAnchor | null =
     tipAnchor?.hit.kind === 'actor'
-      ? { actorId: tipAnchor.hit.id, x: tipAnchor.x, y: tipAnchor.y, body: tipAnchor.body }
+      ? { surface: tipAnchor.surface, actorId: tipAnchor.hit.id, x: tipAnchor.x, y: tipAnchor.y, body: tipAnchor.body }
       : null
   const hoverTip: HoverTipState | null =
     tipAnchor === null || view === null ? null : resolveHoverTip(tipAnchor, view, setup)
